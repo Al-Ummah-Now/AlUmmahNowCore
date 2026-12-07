@@ -1259,13 +1259,95 @@ async fn reupload_survives_a_restart_without_asking_for_another_session() {
 }
 
 #[tokio::test]
-async fn reupload_with_an_empty_video_id_is_refused() {
+async fn reupload_with_an_unusable_video_id_is_refused() {
     let server = MockServer::start().await;
     let dir = tempfile::tempdir().unwrap();
     let file = video(dir.path(), "a.mp4", 64 * KIB);
     let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
-    let mut request = request(&file);
-    request.reupload_video_id = Some(" ".into());
-    assert!(matches!(engine.enqueue(request), Err(Error::InvalidInput { .. })));
+    for bad in ["", " ", " vF", "vF\n", ".", ".."] {
+        let mut request = request(&file);
+        request.reupload_video_id = Some(bad.into());
+        assert!(
+            matches!(engine.enqueue(request), Err(Error::InvalidInput { .. })),
+            "{bad:?}"
+        );
+    }
+    assert!(engine.list().unwrap().is_empty());
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn reupload_whose_earlier_upload_is_lost_starts_a_new_one_in_the_same_video() {
+    let server = MockServer::start().await;
+    let tus = Arc::new(TusState::default());
+    mount_api(&server, 0).await;
+    mount_proxy(&server, tus.clone()).await;
+    let size = 300 * KIB;
+    // A needs_reupload video: the server keeps naming its earlier upload, whose bytes are gone.
+    mount_reupload_resume(
+        &server,
+        json!({"videoId": "vF", "tusSessionId": "s9", "tusUploadId": "s9.vF",
+               "tusUploadFileSize": size, "expiresAt": "2099-01-01T00:00:00Z",
+               "chunkSize": 1, "resumable": true,
+               "videoMetadata": {"title": "t", "uploadStatus": "failed"}}),
+        2, // the first session, then once more after the 404
+    )
+    .await;
+    Mock::given(path("/api/videos/tus/s9.vF"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", size);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(reupload(&file)).unwrap();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!(m.video_id.as_deref(), Some("vF"));
+    assert!(m.upload_url.unwrap().ends_with("/api/videos/tus/s1"));
+    assert_eq!(*tus.bytes.lock().unwrap(), std::fs::read(&file).unwrap());
+    let reqs = server.received_requests().await.unwrap();
+    let create = reqs
+        .iter()
+        .find(|r| r.method.as_str() == "POST" && r.url.path() == "/api/videos/tus")
+        .unwrap();
+    let meta = create.headers.get("Upload-Metadata").unwrap().to_str().unwrap();
+    assert!(meta.contains("tusSessionId czk="), "{meta}");
+    assert!(meta.contains("videoId dkY="), "{meta}");
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn finished_video_during_reauthorise_fails_without_retrying() {
+    let server = MockServer::start().await;
+    mount_api(&server, 1).await;
+    Mock::given(method("POST"))
+        .and(path("/api/videos/tus"))
+        .respond_with(ResponseTemplate::new(201).insert_header("Location", "/api/videos/tus/s1"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/api/videos/tus/s1"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/videos/upload/resume/v1"))
+        .respond_with(ResponseTemplate::new(409).set_body_json(
+            json!({"success": false, "completed": true, "error": "Upload has already been completed."}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 64 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Failed).await;
+    assert_eq!(m.last_error_code.as_deref(), Some("completed"));
+    assert_eq!(m.attempts, 0);
+    tokio::time::sleep(Duration::from_millis(100)).await;
     engine.shutdown();
 }

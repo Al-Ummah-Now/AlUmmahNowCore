@@ -16,6 +16,10 @@ FFI; such changes are listed under **Breaking**.
   `completed`), one only its import can send again (409 `import_reupload`) or one that is gone (404) fails
   the upload at once instead of retrying. The field is kept in the upload manifest, so a restart goes on
   into the same video.
+- An upload whose earlier TUS upload is gone (404/410) and whose `upload/resume` names that same upload
+  again (its bytes were lost, e.g. a video flagged `needs_reupload`) starts a new TUS upload in the same
+  video instead of failing with `not_found`. `upload/resume` answering 409 `completed` or `import_reupload`
+  fails any upload at once instead of retrying.
 
 ### Breaking
 
