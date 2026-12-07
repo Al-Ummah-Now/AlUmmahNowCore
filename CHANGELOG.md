@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.15] - 2026-12-07
+
 ### Added
 
 - `UploadRequest.is_draft` (default `false`): an upload can be saved as a draft, sent as initiate's `isDraft`
