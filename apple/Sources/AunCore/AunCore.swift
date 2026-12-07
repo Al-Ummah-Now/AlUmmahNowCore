@@ -13112,6 +13112,10 @@ public struct UploadRequest: Equatable, Hashable {
      * Takes precedence over `is_public`.
      */
     public var visibility: Visibility?
+    /**
+     * Save without publishing (initiate's `isDraft`); the server keeps a draft private.
+     */
+    public var isDraft: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -13133,7 +13137,10 @@ public struct UploadRequest: Equatable, Hashable {
          */priority: Int32, 
         /**
          * Takes precedence over `is_public`.
-         */visibility: Visibility? = nil) {
+         */visibility: Visibility? = nil, 
+        /**
+         * Save without publishing (initiate's `isDraft`); the server keeps a draft private.
+         */isDraft: Bool = false) {
         self.filePath = filePath
         self.title = title
         self.description = description
@@ -13146,6 +13153,7 @@ public struct UploadRequest: Equatable, Hashable {
         self.descriptionLocalized = descriptionLocalized
         self.priority = priority
         self.visibility = visibility
+        self.isDraft = isDraft
     }
 
     
@@ -13175,7 +13183,8 @@ public struct FfiConverterTypeUploadRequest: FfiConverterRustBuffer {
                 titleLocalized: FfiConverterDictionaryStringString.read(from: &buf), 
                 descriptionLocalized: FfiConverterDictionaryStringString.read(from: &buf), 
                 priority: FfiConverterInt32.read(from: &buf), 
-                visibility: FfiConverterOptionTypeVisibility.read(from: &buf)
+                visibility: FfiConverterOptionTypeVisibility.read(from: &buf), 
+                isDraft: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -13192,6 +13201,7 @@ public struct FfiConverterTypeUploadRequest: FfiConverterRustBuffer {
         FfiConverterDictionaryStringString.write(value.descriptionLocalized, into: &buf)
         FfiConverterInt32.write(value.priority, into: &buf)
         FfiConverterOptionTypeVisibility.write(value.visibility, into: &buf)
+        FfiConverterBool.write(value.isDraft, into: &buf)
     }
 }
 

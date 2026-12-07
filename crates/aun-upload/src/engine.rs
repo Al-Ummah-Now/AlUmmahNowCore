@@ -733,6 +733,7 @@ impl Inner {
             mime_type: r.mime_type.clone(),
             is_public: r.is_public.filter(|_| r.visibility.is_none()),
             visibility: r.visibility.map(|value| value.as_str().into()),
+            is_draft: r.is_draft.then_some(true),
             tags: r.tags.clone(),
             title_localized: opt_map(&r.title_localized),
             description_localized: opt_map(&r.description_localized),

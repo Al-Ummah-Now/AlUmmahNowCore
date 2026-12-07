@@ -65,6 +65,7 @@ fn request(file: &str) -> UploadRequest {
         channel_id: Some("ch1".into()),
         is_public: Some(true),
         visibility: None,
+        is_draft: false,
         tags: None,
         category: None,
         title_localized: Default::default(),
@@ -285,6 +286,7 @@ async fn uploads_in_chunks_and_completes() {
     let body: serde_json::Value = serde_json::from_slice(&initiate.body).unwrap();
     assert_eq!(body["isPublic"], true);
     assert!(body.get("visibility").is_none());
+    assert!(body.get("isDraft").is_none());
     let create = reqs
         .iter()
         .find(|r| r.method.as_str() == "POST" && r.url.path() == "/api/videos/tus")
@@ -322,6 +324,7 @@ async fn resumes_after_restart_without_new_session() {
         let engine = UploadEngine::open(api(&server), &store, "u1", slow).unwrap();
         let mut request = request(&file);
         request.visibility = Some(aun_api::Visibility::Unlisted);
+        request.is_draft = true;
         let id = engine.enqueue(request).unwrap();
         engine.start();
         for _ in 0..400 {
@@ -352,6 +355,8 @@ async fn resumes_after_restart_without_new_session() {
     let body: serde_json::Value = serde_json::from_slice(&initiate.body).unwrap();
     assert_eq!(body["visibility"], "unlisted");
     assert!(body.get("isPublic").is_none());
+    // Saved as a draft, and still one after the restart
+    assert_eq!(body["isDraft"], true);
     engine.shutdown();
 }
 

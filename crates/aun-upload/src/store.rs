@@ -23,6 +23,9 @@ pub struct UploadRequest {
     /// When set, takes precedence over `is_public`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visibility: Option<aun_api::Visibility>,
+    /// Save without publishing (initiate's `isDraft`); the server keeps a draft private.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_draft: bool,
     pub tags: Option<String>,
     pub category: Option<String>,
     /// Localised titles/descriptions, e.g. `{"ar": "…", "en": "…"}`.
@@ -33,6 +36,11 @@ pub struct UploadRequest {
     /// Higher runs first; FIFO within a priority.
     #[serde(default)]
     pub priority: i32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes the field by reference
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -259,6 +267,7 @@ mod tests {
                 channel_id: None,
                 is_public: None,
                 visibility: None,
+                is_draft: false,
                 tags: None,
                 category: None,
                 title_localized: BTreeMap::new(),
@@ -316,6 +325,23 @@ mod tests {
         restored.request.visibility = Some(aun_api::Visibility::Unlisted);
         let stored = serde_json::to_value(&restored).unwrap();
         assert_eq!(stored["request"]["visibility"], "unlisted");
+        assert_eq!(
+            serde_json::from_value::<UploadManifest>(stored).unwrap(),
+            restored
+        );
+    }
+
+    #[test]
+    fn loads_manifests_without_a_draft_flag_and_persists_one() {
+        let original = manifest("u-1", 0);
+        let legacy = serde_json::to_value(&original).unwrap();
+        assert!(legacy["request"].get("is_draft").is_none());
+        let mut restored: UploadManifest = serde_json::from_value(legacy).unwrap();
+        assert!(!restored.request.is_draft);
+
+        restored.request.is_draft = true;
+        let stored = serde_json::to_value(&restored).unwrap();
+        assert_eq!(stored["request"]["is_draft"], true);
         assert_eq!(
             serde_json::from_value::<UploadManifest>(stored).unwrap(),
             restored
