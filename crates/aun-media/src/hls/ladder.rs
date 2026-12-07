@@ -20,18 +20,12 @@ struct RungSpec {
     audio: u32,
 }
 
-const RUNGS: [RungSpec; 4] = [
+const RUNGS: [RungSpec; 3] = [
     RungSpec {
         name: "360p",
         short: 360,
         maxrate: 800_000,
         audio: 96_000,
-    },
-    RungSpec {
-        name: "480p",
-        short: 480,
-        maxrate: 1_400_000,
-        audio: 128_000,
     },
     RungSpec {
         name: "720p",
