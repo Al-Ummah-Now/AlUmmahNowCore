@@ -248,12 +248,14 @@ impl UploadEngine {
         if request.title.trim().is_empty() {
             return Err(Error::invalid_input("title is required".into()));
         }
-        if request
-            .reupload_video_id
-            .as_deref()
-            .is_some_and(|id| id.trim().is_empty())
-        {
-            return Err(Error::invalid_input("reupload video id is empty".into()));
+        if let Some(id) = request.reupload_video_id.as_deref() {
+            if id.trim() != id {
+                return Err(Error::invalid_input(
+                    "reupload video id has surrounding whitespace".into(),
+                ));
+            }
+            // An id that cannot be a path segment of upload/resume/{id} (empty, `.`, `..`)
+            aun_api::client::encode_path(id)?;
         }
         Ok(())
     }
@@ -620,7 +622,9 @@ impl Inner {
                     m.state = UploadState::Queued;
                     m.not_before_ms = now + wait.as_millis() as i64;
                 }
-                e if Self::reupload_refused(m, e) => m.state = UploadState::Failed,
+                e if Self::resume_refused(e) || Self::reupload_refused(m, e) => {
+                    m.state = UploadState::Failed;
+                }
                 e if e.is_retryable() || matches!(e, Error::Conflict { .. }) => {
                     m.attempts += 1;
                     if m.attempts >= max_attempts {
@@ -697,7 +701,7 @@ impl Inner {
         } else if m.target.is_none() {
             // A re-upload into an existing video: its first session comes from upload/resume
             self.set_state(id, UploadState::Initiating)?;
-            self.reauthorise(id).await.map_err(Self::reupload_error)?;
+            self.reauthorise(id).await?;
         }
 
         // 3. TUS transfer
@@ -784,9 +788,9 @@ impl Inner {
         Ok(())
     }
 
-    /// `upload/resume` refusing a re-upload: 409 without a code is a video that already finished
-    /// uploading (`completed`); 409 `import_reupload` is a video only its import sends again.
-    fn reupload_error(error: Error) -> Error {
+    /// `upload/resume` refusing: 409 without a code is a video that already finished uploading
+    /// (`completed`); 409 `import_reupload` is a video only its import sends again.
+    fn resume_error(error: Error) -> Error {
         match error {
             Error::Conflict { code: None, message } => Error::Conflict {
                 code: Some("completed".into()),
@@ -794,6 +798,12 @@ impl Inner {
             },
             other => other,
         }
+    }
+
+    /// Whether `error` is `upload/resume` saying the video finished or is the import's to send
+    /// again: final for any upload, retrying would not change the answer.
+    fn resume_refused(error: &Error) -> bool {
+        matches!(error, Error::Conflict { code: Some(code), .. } if code == "completed" || code == "import_reupload")
     }
 
     /// Whether `error` ends a re-upload that has not opened its first session: the video finished,
@@ -834,7 +844,8 @@ impl Inner {
                 video_id,
                 header_channel_id: m.request.channel_id.clone(),
             })
-            .await?
+            .await
+            .map_err(Self::resume_error)?
             .result;
         if r.tus_session_id.is_empty() {
             return Err(Error::Http {
@@ -893,7 +904,13 @@ impl Inner {
                     if !reauthorised =>
                 {
                     reauthorised = true;
+                    let gone = self.snapshot(id)?.upload_url;
                     self.reauthorise(id).await?;
+                    // The server still names the upload that just answered 404/410 (its bytes were
+                    // lost, e.g. a video flagged needs_reupload): start a new one with the new session
+                    if gone.is_some() && self.snapshot(id)?.upload_url == gone {
+                        self.update(id, |m| m.upload_url = None)?;
+                    }
                 }
                 Err(TransferError::Tus(Error::Unauthorized { .. } | Error::Forbidden { .. }))
                     if !refreshed =>
