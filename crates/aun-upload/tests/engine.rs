@@ -66,6 +66,7 @@ fn request(file: &str) -> UploadRequest {
         is_public: Some(true),
         visibility: None,
         is_draft: false,
+        reupload_video_id: None,
         tags: None,
         category: None,
         title_localized: Default::default(),
@@ -1017,5 +1018,254 @@ async fn reauthorise_rejects_traversal_in_tus_upload_id() {
             .iter()
             .any(|r| r.method.as_str() == "HEAD" || r.method.as_str() == "PATCH")
     );
+    engine.shutdown();
+}
+
+/// `upload/resume/vF` for a re-upload into the failed video `vF`.
+async fn mount_reupload_resume(server: &MockServer, result: serde_json::Value, expect: u64) {
+    Mock::given(method("GET"))
+        .and(path("/api/videos/upload/resume/vF"))
+        .and(header("channelId", "ch1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"success": true, "result": result})))
+        .expect(expect)
+        .mount(server)
+        .await;
+}
+
+fn reupload(file: &str) -> UploadRequest {
+    UploadRequest {
+        reupload_video_id: Some("vF".into()),
+        ..request(file)
+    }
+}
+
+#[tokio::test]
+async fn reupload_goes_into_the_existing_video_without_initiate() {
+    let server = MockServer::start().await;
+    let tus = Arc::new(TusState::default());
+    mount_api(&server, 0).await; // never a new video
+    mount_proxy(&server, tus.clone()).await;
+    mount_reupload_resume(
+        &server,
+        json!({"videoId": "vF", "tusSessionId": "s1", "expiresAt": "2099-01-01T00:00:00Z",
+               "chunkSize": 1, "resumable": false,
+               "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}),
+        1,
+    )
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 300 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let events = Arc::new(Events::default());
+    engine.add_listener(events.clone());
+    let id = engine.enqueue(reupload(&file)).unwrap();
+    let queued = engine.get(&id).unwrap().unwrap();
+    assert_eq!(queued.video_id.as_deref(), Some("vF"));
+    assert_eq!(queued.request.reupload_video_id.as_deref(), Some("vF"));
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+
+    assert_eq!(m.video_id.as_deref(), Some("vF"));
+    assert_eq!(*tus.bytes.lock().unwrap(), std::fs::read(&file).unwrap());
+    assert!(events.states.lock().unwrap().contains(&UploadState::Initiating));
+    let reqs = server.received_requests().await.unwrap();
+    let create = reqs
+        .iter()
+        .find(|r| r.method.as_str() == "POST" && r.url.path() == "/api/videos/tus")
+        .unwrap();
+    let meta = create.headers.get("Upload-Metadata").unwrap().to_str().unwrap();
+    assert!(meta.contains("videoId dkY="), "{meta}");
+    let complete = reqs
+        .iter()
+        .find(|r| r.url.path() == "/api/videos/upload/complete")
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&complete.body).unwrap();
+    assert_eq!(body["videoId"], "vF");
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn reupload_continues_the_earlier_upload_of_the_same_size() {
+    let server = MockServer::start().await;
+    let tus = Arc::new(TusState::default());
+    mount_api(&server, 0).await;
+    let size = 300 * KIB;
+    mount_reupload_resume(
+        &server,
+        json!({"videoId": "vF", "tusSessionId": "s9", "tusUploadId": "s9.vF",
+               "tusUploadFileSize": size, "expiresAt": "2099-01-01T00:00:00Z",
+               "chunkSize": 1, "resumable": true,
+               "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}),
+        1,
+    )
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/api/videos/tus"))
+        .respond_with(ResponseTemplate::new(201).insert_header("Location", "/api/videos/tus/s1"))
+        .expect(0)
+        .mount(&server)
+        .await;
+    Mock::given(method("HEAD"))
+        .and(path("/api/videos/tus/s9.vF"))
+        .respond_with(Head(tus.clone()))
+        .mount(&server)
+        .await;
+    Mock::given(method("PATCH"))
+        .and(path("/api/videos/tus/s9.vF"))
+        .respond_with(Patch(tus.clone()))
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", size);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(reupload(&file)).unwrap();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+    assert!(m.upload_url.unwrap().ends_with("/api/videos/tus/s9.vF"));
+    assert_eq!(*tus.bytes.lock().unwrap(), std::fs::read(&file).unwrap());
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn reupload_of_a_different_size_starts_a_new_upload() {
+    let server = MockServer::start().await;
+    let tus = Arc::new(TusState::default());
+    mount_api(&server, 0).await;
+    mount_proxy(&server, tus.clone()).await;
+    mount_reupload_resume(
+        &server,
+        json!({"videoId": "vF", "tusSessionId": "s1", "tusUploadId": "old.vF",
+               "tusUploadFileSize": 999, "expiresAt": "2099-01-01T00:00:00Z",
+               "chunkSize": 1, "resumable": true,
+               "videoMetadata": {"title": "t", "uploadStatus": "failed"}}),
+        1,
+    )
+    .await;
+    Mock::given(path("/api/videos/tus/old.vF"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 300 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(reupload(&file)).unwrap();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+    assert!(m.upload_url.unwrap().ends_with("/api/videos/tus/s1"));
+    assert_eq!(*tus.bytes.lock().unwrap(), std::fs::read(&file).unwrap());
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn reupload_refusals_fail_at_once_with_their_code() {
+    let cases = [
+        (
+            409,
+            json!({"success": false, "completed": true, "error": "Upload has already been completed."}),
+            "conflict",
+            Some("completed"),
+        ),
+        (
+            409,
+            json!({"success": false, "code": "import_reupload", "error": "import"}),
+            "conflict",
+            Some("import_reupload"),
+        ),
+        (
+            404,
+            json!({"success": false, "error": "Video not found. Please initiate a new upload."}),
+            "not_found",
+            None,
+        ),
+    ];
+    for (status, body, kind, code) in cases {
+        let server = MockServer::start().await;
+        mount_api(&server, 0).await;
+        Mock::given(method("GET"))
+            .and(path("/api/videos/upload/resume/vF"))
+            .respond_with(ResponseTemplate::new(status).set_body_json(body))
+            .expect(1) // final: never retried
+            .mount(&server)
+            .await;
+        Mock::given(path_regex("^/api/videos/tus"))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let file = video(dir.path(), "a.mp4", 64 * KIB);
+        let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+        let id = engine.enqueue(reupload(&file)).unwrap();
+        engine.start();
+        let m = wait_for(&engine, &id, UploadState::Failed).await;
+        assert_eq!(m.last_error_kind.as_deref(), Some(kind), "{status}");
+        assert_eq!(m.last_error_code.as_deref(), code, "{status}");
+        assert_eq!(m.attempts, 0, "{status}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        engine.shutdown();
+        server.verify().await;
+    }
+}
+
+#[tokio::test]
+async fn reupload_survives_a_restart_without_asking_for_another_session() {
+    let server = MockServer::start().await;
+    let tus = Arc::new(TusState::default());
+    mount_api(&server, 0).await;
+    mount_proxy(&server, tus.clone()).await;
+    mount_reupload_resume(
+        &server,
+        json!({"videoId": "vF", "tusSessionId": "s1", "expiresAt": "2099-01-01T00:00:00Z",
+               "chunkSize": 1, "resumable": false,
+               "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}),
+        1, // one session across both launches
+    )
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 700 * KIB);
+    let store = dir.path().join("q");
+
+    let id = {
+        let mut slow = cfg();
+        slow.bandwidth_bytes_per_sec = Some(400 * KIB as u64);
+        let engine = UploadEngine::open(api(&server), &store, "u1", slow).unwrap();
+        let id = engine.enqueue(reupload(&file)).unwrap();
+        engine.start();
+        for _ in 0..400 {
+            if tus.patches.load(Ordering::SeqCst) >= 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        engine.shutdown();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        id
+    };
+    let sent_before = tus.offset.load(Ordering::SeqCst);
+    assert!(sent_before > 0 && sent_before < 700 * KIB as u64);
+
+    let engine = UploadEngine::open(api(&server), &store, "u1", cfg()).unwrap();
+    let reloaded = engine.get(&id).unwrap().unwrap();
+    assert_eq!(reloaded.request.reupload_video_id.as_deref(), Some("vF"));
+    assert_eq!(reloaded.video_id.as_deref(), Some("vF"));
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!(m.video_id.as_deref(), Some("vF"));
+    assert_eq!(*tus.bytes.lock().unwrap(), std::fs::read(&file).unwrap());
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn reupload_with_an_empty_video_id_is_refused() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 64 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let mut request = request(&file);
+    request.reupload_video_id = Some(" ".into());
+    assert!(matches!(engine.enqueue(request), Err(Error::InvalidInput { .. })));
     engine.shutdown();
 }

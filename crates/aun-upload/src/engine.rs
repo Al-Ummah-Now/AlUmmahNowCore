@@ -248,6 +248,13 @@ impl UploadEngine {
         if request.title.trim().is_empty() {
             return Err(Error::invalid_input("title is required".into()));
         }
+        if request
+            .reupload_video_id
+            .as_deref()
+            .is_some_and(|id| id.trim().is_empty())
+        {
+            return Err(Error::invalid_input("reupload video id is empty".into()));
+        }
         Ok(())
     }
 
@@ -265,13 +272,14 @@ impl UploadEngine {
         let m = UploadManifest {
             id: new_id(now),
             account_id: self.inner.account_id.clone(),
-            request,
             state: UploadState::Queued,
             source,
             file_size: size,
             file_mtime_ms: mtime,
             sha256: None,
-            video_id: None,
+            // A re-upload goes into its existing video: never initiated, its session comes from upload/resume
+            video_id: request.reupload_video_id.clone(),
+            request,
             tus_session_id: None,
             target: None,
             upload_url: None,
@@ -612,6 +620,7 @@ impl Inner {
                     m.state = UploadState::Queued;
                     m.not_before_ms = now + wait.as_millis() as i64;
                 }
+                e if Self::reupload_refused(m, e) => m.state = UploadState::Failed,
                 e if e.is_retryable() || matches!(e, Error::Conflict { .. }) => {
                     m.attempts += 1;
                     if m.attempts >= max_attempts {
@@ -681,9 +690,14 @@ impl Inner {
         }
 
         // 2. Upload session (never re-initiated once stored)
-        if self.snapshot(id)?.video_id.is_none() {
+        let m = self.snapshot(id)?;
+        if m.video_id.is_none() {
             self.set_state(id, UploadState::Initiating)?;
             self.initiate(id).await?;
+        } else if m.target.is_none() {
+            // A re-upload into an existing video: its first session comes from upload/resume
+            self.set_state(id, UploadState::Initiating)?;
+            self.reauthorise(id).await.map_err(Self::reupload_error)?;
         }
 
         // 3. TUS transfer
@@ -768,6 +782,26 @@ impl Inner {
             m.offset = 0;
         })?;
         Ok(())
+    }
+
+    /// `upload/resume` refusing a re-upload: 409 without a code is a video that already finished
+    /// uploading (`completed`); 409 `import_reupload` is a video only its import sends again.
+    fn reupload_error(error: Error) -> Error {
+        match error {
+            Error::Conflict { code: None, message } => Error::Conflict {
+                code: Some("completed".into()),
+                message,
+            },
+            other => other,
+        }
+    }
+
+    /// Whether `error` ends a re-upload that has not opened its first session: the video finished,
+    /// is the import's to send again, or is gone. Retrying would not change the answer.
+    fn reupload_refused(m: &UploadManifest, error: &Error) -> bool {
+        m.request.reupload_video_id.is_some()
+            && m.target.is_none()
+            && matches!(error, Error::Conflict { .. } | Error::NotFound { .. })
     }
 
     fn tus_endpoint(&self) -> String {
