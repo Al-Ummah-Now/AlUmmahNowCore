@@ -7,6 +7,16 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `UploadRequest.is_draft` (default `false`): an upload can be saved as a draft, sent as initiate's `isDraft`
+  (the server keeps a draft private). It is kept in the upload manifest, so a resumed upload stays a draft.
+
+### Breaking
+
+- Rust `aun_upload::UploadRequest` struct literals now require an `is_draft: bool` field. Persisted
+  manifests without it load as `false`; the FFI record defaults it, so Swift, Kotlin and C# callers are unchanged.
+
 ## [0.4.0-rc.14] - 2026-11-28
 
 ### Fixed

@@ -67,6 +67,9 @@ pub struct UploadRequest {
     /// Takes precedence over `is_public`.
     #[uniffi(default = None)]
     pub visibility: Option<Visibility>,
+    /// Save without publishing (initiate's `isDraft`); the server keeps a draft private.
+    #[uniffi(default = false)]
+    pub is_draft: bool,
 }
 
 impl UploadRequest {
@@ -88,6 +91,7 @@ impl UploadRequest {
             channel_id: self.channel_id,
             is_public: self.is_public,
             visibility: self.visibility.map(Into::into),
+            is_draft: self.is_draft,
             tags: self.tags,
             category: self.category,
             title_localized: self.title_localized.into_iter().collect(),
@@ -489,6 +493,7 @@ mod tests {
                 description_localized: HashMap::new(),
                 priority: 0,
                 visibility: value,
+                is_draft: value == Some(Visibility::Private),
             };
             let mut bytes = Vec::new();
             <UploadRequest as Lower<crate::UniFfiTag>>::write(request, &mut bytes);
@@ -497,6 +502,10 @@ mod tests {
             assert_eq!(
                 core.as_ref().and_then(|request| request.visibility),
                 value.map(Into::into)
+            );
+            assert_eq!(
+                core.as_ref().map(|request| request.is_draft),
+                Some(value == Some(Visibility::Private))
             );
             assert_eq!(core.and_then(|request| request.is_public), Some(true));
         }
