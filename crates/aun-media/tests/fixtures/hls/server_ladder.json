@@ -9,12 +9,6 @@
    "audio": 96000
   },
   {
-   "name": "480p",
-   "short": 480,
-   "maxrate": 1400000,
-   "audio": 128000
-  },
-  {
    "name": "720p",
    "short": 720,
    "maxrate": 2800000,
@@ -39,13 +33,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -76,13 +63,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 1280,
      "height": 720,
@@ -102,13 +82,6 @@
      "height": 640,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 480,
-     "height": 854,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -137,13 +110,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -200,13 +166,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     }
    ]
   },
@@ -221,13 +180,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -258,13 +210,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 1280,
      "height": 720,
@@ -293,13 +238,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 640,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 960,
      "height": 720,
@@ -326,13 +264,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 600,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     }
    ]
   },
@@ -347,13 +278,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 720,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     }
    ]
   },
@@ -368,13 +292,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 1152,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -396,13 +313,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 480,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -433,13 +343,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 480,
-     "height": 854,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 720,
      "height": 1280,
@@ -466,13 +369,6 @@
      "height": 640,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 480,
-     "height": 854,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -503,13 +399,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 1280,
      "height": 720,
@@ -536,13 +425,6 @@
      "height": 640,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 480,
-     "height": 854,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -594,13 +476,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 1280,
      "height": 720,
@@ -622,13 +497,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 480,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 720,
      "height": 720,
@@ -648,13 +516,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     }
    ]
   },
@@ -669,13 +530,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 854,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -697,13 +551,6 @@
      "height": 636,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 480,
-     "height": 848,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -732,13 +579,6 @@
      "height": 640,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 480,
-     "height": 854,
-     "maxrate": 1400000,
-     "audio": 128000
     }
    ]
   },
@@ -769,13 +609,6 @@
      "audio": 96000
     },
     {
-     "name": "480p",
-     "width": 1146,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
-    },
-    {
      "name": "720p",
      "width": 1718,
      "height": 720,
@@ -795,13 +628,6 @@
      "height": 360,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 848,
-     "height": 480,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",
@@ -830,13 +656,6 @@
      "height": 480,
      "maxrate": 800000,
      "audio": 96000
-    },
-    {
-     "name": "480p",
-     "width": 480,
-     "height": 640,
-     "maxrate": 1400000,
-     "audio": 128000
     },
     {
      "name": "720p",

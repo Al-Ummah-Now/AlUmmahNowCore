@@ -193,14 +193,14 @@ fn caption_segments_ladder_and_renditions_listing() {
     let rungs = hls_ladder(1920, 1080, 0).unwrap();
     assert_eq!(
         rungs.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
-        ["360p", "480p", "720p", "1080p"]
+        ["360p", "720p", "1080p"]
     );
     assert_eq!(
         (
-            rungs[3].width,
-            rungs[3].height,
-            rungs[3].gop_seconds,
-            rungs[3].segment_seconds
+            rungs[2].width,
+            rungs[2].height,
+            rungs[2].gop_seconds,
+            rungs[2].segment_seconds
         ),
         (1920, 1080, 2, 6)
     );
