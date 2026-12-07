@@ -13116,6 +13116,11 @@ public struct UploadRequest: Equatable, Hashable {
      * Save without publishing (initiate's `isDraft`); the server keeps a draft private.
      */
     public var isDraft: Bool
+    /**
+     * Upload this file again into this existing video (a failed one, or one that needs
+     * uploading again) instead of creating a new one. The video keeps its metadata.
+     */
+    public var reuploadVideoId: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -13140,7 +13145,11 @@ public struct UploadRequest: Equatable, Hashable {
          */visibility: Visibility? = nil, 
         /**
          * Save without publishing (initiate's `isDraft`); the server keeps a draft private.
-         */isDraft: Bool = false) {
+         */isDraft: Bool = false, 
+        /**
+         * Upload this file again into this existing video (a failed one, or one that needs
+         * uploading again) instead of creating a new one. The video keeps its metadata.
+         */reuploadVideoId: String? = nil) {
         self.filePath = filePath
         self.title = title
         self.description = description
@@ -13154,6 +13163,7 @@ public struct UploadRequest: Equatable, Hashable {
         self.priority = priority
         self.visibility = visibility
         self.isDraft = isDraft
+        self.reuploadVideoId = reuploadVideoId
     }
 
     
@@ -13184,7 +13194,8 @@ public struct FfiConverterTypeUploadRequest: FfiConverterRustBuffer {
                 descriptionLocalized: FfiConverterDictionaryStringString.read(from: &buf), 
                 priority: FfiConverterInt32.read(from: &buf), 
                 visibility: FfiConverterOptionTypeVisibility.read(from: &buf), 
-                isDraft: FfiConverterBool.read(from: &buf)
+                isDraft: FfiConverterBool.read(from: &buf), 
+                reuploadVideoId: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -13202,6 +13213,7 @@ public struct FfiConverterTypeUploadRequest: FfiConverterRustBuffer {
         FfiConverterInt32.write(value.priority, into: &buf)
         FfiConverterOptionTypeVisibility.write(value.visibility, into: &buf)
         FfiConverterBool.write(value.isDraft, into: &buf)
+        FfiConverterOptionString.write(value.reuploadVideoId, into: &buf)
     }
 }
 

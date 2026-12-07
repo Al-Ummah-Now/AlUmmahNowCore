@@ -26,6 +26,11 @@ pub struct UploadRequest {
     /// Save without publishing (initiate's `isDraft`); the server keeps a draft private.
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_draft: bool,
+    /// Upload this file again into an existing video (a failed one, or one flagged
+    /// `needs_reupload`) instead of creating a new one: its first session comes from
+    /// `upload/resume/{id}`, not `upload/initiate`, and the video keeps its metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reupload_video_id: Option<String>,
     pub tags: Option<String>,
     pub category: Option<String>,
     /// Localised titles/descriptions, e.g. `{"ar": "…", "en": "…"}`.
@@ -268,6 +273,7 @@ mod tests {
                 is_public: None,
                 visibility: None,
                 is_draft: false,
+                reupload_video_id: None,
                 tags: None,
                 category: None,
                 title_localized: BTreeMap::new(),
@@ -342,6 +348,23 @@ mod tests {
         restored.request.is_draft = true;
         let stored = serde_json::to_value(&restored).unwrap();
         assert_eq!(stored["request"]["is_draft"], true);
+        assert_eq!(
+            serde_json::from_value::<UploadManifest>(stored).unwrap(),
+            restored
+        );
+    }
+
+    #[test]
+    fn loads_manifests_without_a_reupload_video_and_persists_one() {
+        let original = manifest("u-1", 0);
+        let legacy = serde_json::to_value(&original).unwrap();
+        assert!(legacy["request"].get("reupload_video_id").is_none());
+        let mut restored: UploadManifest = serde_json::from_value(legacy).unwrap();
+        assert_eq!(restored.request.reupload_video_id, None);
+
+        restored.request.reupload_video_id = Some("v-failed".into());
+        let stored = serde_json::to_value(&restored).unwrap();
+        assert_eq!(stored["request"]["reupload_video_id"], "v-failed");
         assert_eq!(
             serde_json::from_value::<UploadManifest>(stored).unwrap(),
             restored

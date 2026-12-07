@@ -70,6 +70,10 @@ pub struct UploadRequest {
     /// Save without publishing (initiate's `isDraft`); the server keeps a draft private.
     #[uniffi(default = false)]
     pub is_draft: bool,
+    /// Upload this file again into this existing video (a failed one, or one that needs
+    /// uploading again) instead of creating a new one. The video keeps its metadata.
+    #[uniffi(default = None)]
+    pub reupload_video_id: Option<String>,
 }
 
 impl UploadRequest {
@@ -92,6 +96,7 @@ impl UploadRequest {
             is_public: self.is_public,
             visibility: self.visibility.map(Into::into),
             is_draft: self.is_draft,
+            reupload_video_id: self.reupload_video_id,
             tags: self.tags,
             category: self.category,
             title_localized: self.title_localized.into_iter().collect(),
@@ -494,6 +499,7 @@ mod tests {
                 priority: 0,
                 visibility: value,
                 is_draft: value == Some(Visibility::Private),
+                reupload_video_id: value.map(|_| "v-failed".into()),
             };
             let mut bytes = Vec::new();
             <UploadRequest as Lower<crate::UniFfiTag>>::write(request, &mut bytes);
@@ -506,6 +512,11 @@ mod tests {
             assert_eq!(
                 core.as_ref().map(|request| request.is_draft),
                 Some(value == Some(Visibility::Private))
+            );
+            assert_eq!(
+                core.as_ref()
+                    .and_then(|request| request.reupload_video_id.clone()),
+                value.map(|_| "v-failed".to_owned())
             );
             assert_eq!(core.and_then(|request| request.is_public), Some(true));
         }

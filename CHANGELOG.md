@@ -7,6 +7,22 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `UploadRequest.reupload_video_id` (default `None`): upload a file again into an existing video (a failed
+  one, or one that needs uploading again) instead of creating a duplicate. The upload never calls
+  `upload/initiate`: its first session comes from `upload/resume/{id}`, which continues the earlier upload
+  when it is the same size and starts a new one otherwise. A video that already finished (409, code
+  `completed`), one only its import can send again (409 `import_reupload`) or one that is gone (404) fails
+  the upload at once instead of retrying. The field is kept in the upload manifest, so a restart goes on
+  into the same video.
+
+### Breaking
+
+- Rust `aun_upload::UploadRequest` struct literals now require a `reupload_video_id: Option<String>` field.
+  Persisted manifests without it load as `None`; the FFI record defaults it, so Swift, Kotlin and C# callers
+  are unchanged.
+
 ## [0.4.0-rc.15] - 2026-12-07
 
 ### Added
