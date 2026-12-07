@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.16] - 2026-12-07
+
 ### Added
 
 - `UploadRequest.reupload_video_id` (default `None`): upload a file again into an existing video (a failed
@@ -20,6 +22,10 @@ FFI; such changes are listed under **Breaking**.
   again (its bytes were lost, e.g. a video flagged `needs_reupload`) starts a new TUS upload in the same
   video instead of failing with `not_found`. `upload/resume` answering 409 `completed` or `import_reupload`
   fails any upload at once instead of retrying.
+
+### Changed
+
+- `aun-media`: dropped `480p` from the HLS pre-encode ladder to match the server's 3-rung ladder (`360p`, `720p`, `1080p`).
 
 ### Breaking
 
