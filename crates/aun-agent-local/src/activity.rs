@@ -111,7 +111,7 @@ impl ActivityLog {
     pub fn open(path: impl Into<PathBuf>, now_ms: i64) -> Result<Self> {
         let path = path.into();
         if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
+            create_private_dir(dir)?;
         }
         let lock = StoreLock::acquire(path.with_extension("lock"))
             .map_err(|e| AgentLocalError::Storage(e.to_string()))?;
@@ -158,8 +158,11 @@ impl ActivityLog {
             serde_json::to_writer(&mut buf, e).map_err(|e| AgentLocalError::Storage(e.to_string()))?;
             buf.push(b'\n');
         }
-        let tmp = path.with_extension("jsonl.tmp");
-        fs::write(&tmp, &buf)?;
+        let suffix = new_id()?;
+        let tmp = path.with_extension(format!("jsonl.{suffix}.tmp"));
+        let mut f = open_private_new(&tmp)?;
+        f.write_all(&buf)?;
+        drop(f);
         fs::rename(&tmp, path)?;
         Ok(())
     }
@@ -193,12 +196,13 @@ impl ActivityLog {
         let mut line = serde_json::to_vec(&entry).map_err(|e| AgentLocalError::Storage(e.to_string()))?;
         line.push(b'\n');
         let mut entries = self.lock()?;
-        let mut f = OpenOptions::new().create(true).append(true).open(&self.path)?;
+        let mut f = open_private_append(&self.path)?;
         f.write_all(&line)?;
         entries.push(entry.clone());
         // Keep the file small without a timer: drop expired rows whenever the oldest has expired.
-        if entries.first().is_some_and(|e| e.at_ms < now_ms - RETENTION_MS) {
-            entries.retain(|e| e.at_ms >= now_ms - RETENTION_MS);
+        let cutoff = now_ms.saturating_sub(RETENTION_MS);
+        if entries.first().is_some_and(|e| e.at_ms < cutoff) {
+            entries.retain(|e| e.at_ms >= cutoff);
             Self::write_all(&self.path, &entries)?;
         }
         Ok(entry)
@@ -236,6 +240,39 @@ impl ActivityLog {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+}
+
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut b = fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        b.mode(0o700);
+    }
+    b.create(dir)
+}
+
+fn open_private_new(path: &Path) -> std::io::Result<fs::File> {
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
+fn open_private_append(path: &Path) -> std::io::Result<fs::File> {
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
 }
 
 #[cfg(test)]

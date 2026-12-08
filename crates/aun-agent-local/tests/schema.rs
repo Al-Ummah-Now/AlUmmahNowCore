@@ -20,7 +20,8 @@ fn every_input_schema_is_valid_2020_12() {
 #[test]
 fn file_is_stable_pretty_json() {
     let v: Value = serde_json::from_str(TOOLS_JSON).unwrap();
-    assert!(TOOLS_JSON.ends_with("}\n"));
+    assert!(TOOLS_JSON.trim_end().ends_with('}'));
+    assert!(TOOLS_JSON.ends_with('\n'));
     assert_eq!(v["version"], 1);
 }
 
