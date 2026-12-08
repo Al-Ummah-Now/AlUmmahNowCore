@@ -580,10 +580,73 @@ async fn refuses_cross_origin_redirect_authority_injection_and_reserved_headers(
         "Content-Length",
         "Transfer-Encoding",
         "X-AUN-Client",
+        "X-AUN-Agent",
     ] {
         let mut spec = aun_api::RequestSpec::new(reqwest::Method::GET, "/api/ping".into(), "test_hdr");
         spec.headers.push((reserved.into(), "evil".into()));
         let err = client.execute(spec).await.unwrap_err();
         assert!(matches!(err, Error::InvalidInput { .. }), "{reserved}: {err:?}");
     }
+}
+
+#[tokio::test]
+async fn agent_marker_is_sent_per_call_only_when_set() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/ping"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    let client = ApiClient::new(config(&server)).unwrap();
+    let get = || aun_api::RequestSpec::new(reqwest::Method::GET, "/api/ping".into(), "ping");
+
+    client.execute(get()).await.unwrap();
+    client
+        .execute(get().with_agent("  Claude\r\nX-Evil: 1 "))
+        .await
+        .unwrap();
+    client.execute(get().with_agent("مساعد")).await.unwrap();
+
+    let reqs = server.received_requests().await.unwrap();
+    assert_eq!(reqs.len(), 3);
+    assert!(reqs[0].headers.get("x-aun-agent").is_none());
+    assert!(reqs[0].headers.get("x-aun-client").is_some());
+    assert_eq!(
+        reqs[1].headers.get("x-aun-agent").unwrap().to_str().unwrap(),
+        "Claude X-Evil: 1"
+    );
+    assert!(reqs[1].headers.get("x-evil").is_none());
+    assert!(reqs[1].headers.get("x-aun-client").is_some());
+    assert_eq!(
+        reqs[2].headers.get("x-aun-agent").unwrap().to_str().unwrap(),
+        "%D9%85%D8%B3%D8%A7%D8%B9%D8%AF"
+    );
+
+    // A reported name with nothing printable fails before any request goes out.
+    let err = client
+        .execute(get().with_agent("\r\n\u{202E}"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), Some("invalid_agent_name"), "{err:?}");
+    assert_eq!(server.received_requests().await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn queued_writes_replay_with_their_agent_marker() {
+    let store = Arc::new(MemoryQueueStore::default());
+    let q = OfflineQueue::open(store.clone(), "user-a").unwrap();
+    q.enqueue(like("v1").with_agent("Codex"), None).unwrap();
+    assert!(q.enqueue(like("v2").with_agent("\n"), None).is_err());
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(header("x-aun-agent", "Codex"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = ApiClient::new(config(&server))
+        .unwrap()
+        .with_auth(tokens("token-a", None));
+    let report = q.flush(&client).await.unwrap();
+    assert_eq!(report.sent.len(), 1);
 }

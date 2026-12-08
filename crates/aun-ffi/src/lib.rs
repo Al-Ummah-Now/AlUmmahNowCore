@@ -6,6 +6,7 @@
 
 uniffi::setup_scaffolding!("aun_core");
 
+mod agent_local;
 mod api;
 mod auth;
 mod diagnostics;
@@ -26,6 +27,7 @@ mod updates;
 mod upload;
 mod visibility;
 
+pub use agent_local::*;
 pub use api::*;
 pub use auth::*;
 pub use diagnostics::*;

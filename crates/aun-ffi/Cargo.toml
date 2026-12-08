@@ -27,6 +27,7 @@ whisper-vulkan = ["whisper", "aun-media/whisper-vulkan"]
 
 [dependencies]
 aun-common.workspace = true
+aun-agent-local.workspace = true
 aun-api.workspace = true
 aun-auth.workspace = true
 aun-upload.workspace = true
