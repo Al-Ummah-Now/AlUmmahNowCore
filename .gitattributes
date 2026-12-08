@@ -1,2 +1,4 @@
 # CI compares this committed file byte-for-byte against UniFFI's generated Swift.
 apple/Sources/AunCore/AunCore.swift whitespace=-blank-at-eol
+# Embedded with include_str! so Windows/macOS/Linux ship byte-identical JSON.
+crates/aun-agent-local/schema/*.json text eol=lf
