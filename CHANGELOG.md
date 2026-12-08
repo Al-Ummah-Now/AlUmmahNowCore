@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.17] - 2026-12-08
+
 ### Added
 
 - New crate `aun-agent-local` (AUN-AGENTS-LOCAL, agents driving desktop Studio on the same computer):
