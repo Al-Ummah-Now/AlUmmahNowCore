@@ -41,6 +41,9 @@ pub struct QueuedWrite {
     pub attempts: u32,
     pub next_attempt_at_ms: i64,
     pub last_error: Option<String>,
+    /// The agent that asked for the write (`X-AUN-Agent`), replayed with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_name: Option<String>,
 }
 
 /// Where the queue is persisted.
@@ -209,6 +212,7 @@ impl OfflineQueue {
     /// Queues a write built by a generated operation's request (JSON or empty bodies only).
     /// Returns the queue id.
     pub fn enqueue(&self, req: RequestSpec, coalesce_key: Option<String>) -> Result<String> {
+        crate::client::agent_header(req.agent_name.as_deref())?;
         let body = match req.body {
             Body::None => None,
             Body::Json(v) => Some(v),
@@ -233,6 +237,7 @@ impl OfflineQueue {
             attempts: 0,
             next_attempt_at_ms: now,
             last_error: None,
+            agent_name: req.agent_name,
         };
         let mut items = self.lock()?;
         if let Some(key) = &item.coalesce_key {
@@ -282,6 +287,7 @@ impl OfflineQueue {
             spec.body = next.body.clone().map(Body::Json).unwrap_or(Body::None);
             spec.idempotency_key = Some(next.idempotency_key.clone());
             spec.auth = crate::client::AuthMode::Required;
+            spec.agent_name = next.agent_name.clone();
             match client.execute(spec).await {
                 Ok(_) => {
                     let mut items = self.lock()?;

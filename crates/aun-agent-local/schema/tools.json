@@ -1,0 +1,1593 @@
+{
+  "$comment": "Canonical studio_* tool list for agents driving desktop Studio (AUN-AGENTS-LOCAL §5). Studio filters tools/list by the capabilities its OS build has. Generated C# and Swift read this file through aun-ffi; edit here only.",
+  "version": 1,
+  "capabilities": [
+    "session",
+    "pick_files",
+    "files",
+    "watch_folders",
+    "upload",
+    "encode",
+    "pre_encode",
+    "editor",
+    "titles",
+    "transcribe",
+    "captions",
+    "thumbnails",
+    "analytics",
+    "server_actions"
+  ],
+  "reserved": [
+    "studio_live_*"
+  ],
+  "tools": [
+    {
+      "name": "studio_status",
+      "capability": "session",
+      "server": "none",
+      "title": {
+        "en": "Studio status",
+        "ar": "حالة الاستوديو"
+      },
+      "description": {
+        "en": "App version, OS, environment, the acting identity and its channels, the local engines available (hardware encoder, transcription model, editor) and queue counts.",
+        "ar": "إصدار التطبيق ونظام التشغيل والبيئة، والهوية التي يعمل بها وقنواتها، والمحركات المحلية المتاحة (الترميز بالعتاد، ونموذج التفريغ النصي، والمحرر)، وأعداد قوائم الانتظار."
+      },
+      "readOnly": true,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_show",
+      "capability": "session",
+      "server": "none",
+      "title": {
+        "en": "Show a Studio screen",
+        "ar": "إظهار شاشة في الاستوديو"
+      },
+      "description": {
+        "en": "Brings a Studio screen to the front.",
+        "ar": "يعرض شاشة من شاشات الاستوديو في المقدمة."
+      },
+      "readOnly": true,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "screen": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "videos",
+              "editor",
+              "captions",
+              "analytics"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "screen"
+        ]
+      }
+    },
+    {
+      "name": "studio_pick_files",
+      "capability": "pick_files",
+      "server": "none",
+      "title": {
+        "en": "Ask the person to pick files",
+        "ar": "طلب اختيار ملفات"
+      },
+      "description": {
+        "en": "Opens the native file picker in Studio. The person chooses; the tool returns opaque handles, never paths.",
+        "ar": "يفتح منتقي الملفات في الاستوديو ليختار الشخص بنفسه، ويعيد معرّفات مبهمة بدل المسارات."
+      },
+      "readOnly": true,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "video",
+              "captions",
+              "image"
+            ],
+            "default": "video"
+          },
+          "multiple": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_list_media",
+      "capability": "files",
+      "server": "none",
+      "title": {
+        "en": "List media in allowed folders",
+        "ar": "عرض الوسائط في المجلدات المسموح بها"
+      },
+      "description": {
+        "en": "Lists videos inside the folders the person allowed in Settings, as opaque handles with name, duration, size, codecs and resolution.",
+        "ar": "يعرض المرئيات الموجودة في المجلدات التي سمح بها الشخص في الإعدادات، بمعرّفات مبهمة مع الاسم والمدة والحجم والترميز والدقة."
+      },
+      "readOnly": true,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "An allowed folder id from studio_status; all allowed folders when omitted."
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_probe_media",
+      "capability": "files",
+      "server": "none",
+      "title": {
+        "en": "Probe media",
+        "ar": "فحص الوسائط"
+      },
+      "description": {
+        "en": "Duration, size, codecs and resolution of files by handle.",
+        "ar": "المدة والحجم والترميز والدقة لملفات محددة بمعرّفاتها."
+      },
+      "readOnly": true,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "handles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^m_[0-9a-f]{32}$",
+              "description": "Opaque media handle from studio_pick_files or studio_list_media."
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "handles"
+        ]
+      }
+    },
+    {
+      "name": "studio_watch_folders",
+      "capability": "watch_folders",
+      "server": "none",
+      "title": {
+        "en": "Watch folders",
+        "ar": "مراقبة المجلدات"
+      },
+      "description": {
+        "en": "Lists, adds or removes a watched allowed folder; new files in it are queued with a saved upload template.",
+        "ar": "يعرض المجلدات المراقبة أو يضيف مجلدًا مسموحًا به أو يزيله؛ وتُضاف الملفات الجديدة فيه إلى قائمة الرفع بقالب محفوظ."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": true,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "add",
+              "remove"
+            ]
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "template_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "channel_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The channel to act on (AGT-D5)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "studio_queue_upload",
+      "capability": "upload",
+      "server": "write",
+      "title": {
+        "en": "Queue uploads",
+        "ar": "إضافة إلى قائمة الرفع"
+      },
+      "description": {
+        "en": "Adds files to Studio's upload queue with their details, an optional template for all of them and optional pre-encode. Returns video ids as uploads start. Visibility follows the channel's upload defaults. More than the tier's batch size asks the person first.",
+        "ar": "يضيف الملفات إلى قائمة الرفع في الاستوديو مع تفاصيلها، وقالبًا اختياريًا لها جميعًا، والترميز المسبق اختياريًا. يعيد معرّفات المرئيات عند بدء الرفع. تتبع الظهورُ إعداداتِ الرفع الافتراضية للقناة. وإذا تجاوز العدد حد الدفعة في الباقة يُسأل الشخص أولًا."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": true,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The channel to act on (AGT-D5)."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "handle": {
+                  "type": "string",
+                  "pattern": "^m_[0-9a-f]{32}$",
+                  "description": "Opaque media handle from studio_pick_files or studio_list_media."
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  },
+                  "maxItems": 30
+                },
+                "category": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "title_localized": {
+                  "type": "object",
+                  "propertyNames": {
+                    "enum": [
+                      "ar",
+                      "en"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 5000
+                  }
+                },
+                "description_localized": {
+                  "type": "object",
+                  "propertyNames": {
+                    "enum": [
+                      "ar",
+                      "en"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 5000
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "handle"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "template_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "pre_encode": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "channel_id",
+          "items"
+        ]
+      }
+    },
+    {
+      "name": "studio_uploads",
+      "capability": "upload",
+      "server": "write",
+      "title": {
+        "en": "Upload queue",
+        "ar": "قائمة الرفع"
+      },
+      "description": {
+        "en": "Lists the upload queue or pauses, resumes, retries or cancels uploads, including resuming after a restart.",
+        "ar": "يعرض قائمة الرفع أو يوقف عمليات الرفع مؤقتًا أو يستأنفها أو يعيد محاولتها أو يلغيها، بما في ذلك الاستئناف بعد إعادة التشغيل."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "pause",
+              "resume",
+              "retry",
+              "cancel"
+            ]
+          },
+          "upload_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "studio_encode",
+      "capability": "encode",
+      "server": "none",
+      "title": {
+        "en": "Encode to MP4",
+        "ar": "ترميز إلى MP4"
+      },
+      "description": {
+        "en": "Encodes a file with this computer's hardware encoder to an MP4 in Studio's folder.",
+        "ar": "يرمّز ملفًا بمرمّز العتاد في هذا الجهاز إلى ملف MP4 في مجلد الاستوديو."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "pattern": "^m_[0-9a-f]{32}$",
+            "description": "Opaque media handle from studio_pick_files or studio_list_media."
+          },
+          "codec": {
+            "type": "string",
+            "enum": [
+              "h264",
+              "hevc"
+            ],
+            "default": "h264"
+          },
+          "max_height": {
+            "type": "integer",
+            "enum": [
+              480,
+              720,
+              1080,
+              1440,
+              2160
+            ]
+          },
+          "output_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+$",
+            "description": "File name only, written inside Studio's own folder."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "handle"
+        ]
+      }
+    },
+    {
+      "name": "studio_pre_encode",
+      "capability": "pre_encode",
+      "server": "write",
+      "title": {
+        "en": "Pre-encode before upload",
+        "ar": "الترميز المسبق قبل الرفع"
+      },
+      "description": {
+        "en": "Turns pre-encoding of the streaming renditions on or off for queued uploads, with progress per rendition. The server still checks every rendition.",
+        "ar": "يشغّل الترميز المسبق لنسخ البث أو يوقفه للمرئيات في قائمة الرفع، مع تقدّم كل نسخة. ويظل الخادم يتحقق من كل نسخة."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "upload_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "upload_ids",
+          "enabled"
+        ]
+      }
+    },
+    {
+      "name": "studio_jobs",
+      "capability": "encode",
+      "server": "none",
+      "title": {
+        "en": "Encode and export jobs",
+        "ar": "مهام الترميز والتصدير"
+      },
+      "description": {
+        "en": "Lists encode and export jobs with the time left, or cancels one.",
+        "ar": "يعرض مهام الترميز والتصدير مع الوقت المتبقي، أو يلغي إحداها."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "cancel"
+            ]
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "studio_editor_open",
+      "capability": "editor",
+      "server": "none",
+      "title": {
+        "en": "Open the editor",
+        "ar": "فتح المحرر"
+      },
+      "description": {
+        "en": "Starts a new editor project from handles, or opens the autosaved project.",
+        "ar": "يبدأ مشروع تحرير جديدًا من معرّفات الملفات، أو يفتح المشروع المحفوظ تلقائيًا."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "handles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^m_[0-9a-f]{32}$",
+              "description": "Opaque media handle from studio_pick_files or studio_list_media."
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          },
+          "resume": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_editor_apply",
+      "capability": "editor",
+      "server": "none",
+      "title": {
+        "en": "Apply editor changes",
+        "ar": "تطبيق تعديلات المحرر"
+      },
+      "description": {
+        "en": "Applies timeline operations (split, trim, join, move, append, delete) as one change on the person's own undo stack.",
+        "ar": "يطبّق عمليات الخط الزمني (تقسيم، قص، دمج، نقل، إلحاق، حذف) تعديلًا واحدًا على سجل التراجع نفسه الذي يستخدمه الشخص."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ops": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "split"
+                    },
+                    "clip_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "at_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clip_id",
+                    "at_ms"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "trim"
+                    },
+                    "clip_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "in_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clip_id",
+                    "in_ms",
+                    "out_ms"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "join"
+                    },
+                    "clip_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "next_clip_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clip_id",
+                    "next_clip_id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "move"
+                    },
+                    "clip_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "to_index": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clip_id",
+                    "to_index"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "append"
+                    },
+                    "handle": {
+                      "type": "string",
+                      "pattern": "^m_[0-9a-f]{32}$",
+                      "description": "Opaque media handle from studio_pick_files or studio_list_media."
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "handle"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "delete"
+                    },
+                    "clip_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clip_id"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ops"
+        ]
+      }
+    },
+    {
+      "name": "studio_editor_undo",
+      "capability": "editor",
+      "server": "none",
+      "title": {
+        "en": "Undo in the editor",
+        "ar": "تراجع في المحرر"
+      },
+      "description": {
+        "en": "Undoes the last editor changes on the person's own undo stack.",
+        "ar": "يتراجع عن آخر تعديلات المحرر في سجل التراجع نفسه الذي يستخدمه الشخص."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_editor_redo",
+      "capability": "editor",
+      "server": "none",
+      "title": {
+        "en": "Redo in the editor",
+        "ar": "إعادة في المحرر"
+      },
+      "description": {
+        "en": "Redoes editor changes that were undone.",
+        "ar": "يعيد تعديلات المحرر التي تم التراجع عنها."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_editor_export",
+      "capability": "editor",
+      "server": "optional",
+      "title": {
+        "en": "Export the edit",
+        "ar": "تصدير التحرير"
+      },
+      "description": {
+        "en": "Renders the project to Studio's folder, optionally straight into the upload queue with pre-encode. Writing over an existing export asks the person first.",
+        "ar": "يصدّر المشروع إلى مجلد الاستوديو، ويمكنه إضافته مباشرة إلى قائمة الرفع مع الترميز المسبق. والكتابة فوق ملف مصدَّر سابقًا تتطلب سؤال الشخص أولًا."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": true,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "output_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+$",
+            "description": "File name only, written inside Studio's own folder."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          },
+          "queue": {
+            "type": "boolean",
+            "default": false
+          },
+          "pre_encode": {
+            "type": "boolean",
+            "default": false
+          },
+          "channel_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The channel to act on (AGT-D5)."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50
+            },
+            "maxItems": 30
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "title_localized": {
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "ar",
+                "en"
+              ]
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 5000
+            }
+          },
+          "description_localized": {
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "ar",
+                "en"
+              ]
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 5000
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_titles",
+      "capability": "titles",
+      "server": "read",
+      "title": {
+        "en": "Titles and lower thirds",
+        "ar": "العناوين والأشرطة السفلية"
+      },
+      "description": {
+        "en": "Adds, changes or removes a brand-kit title or lower third (bar, box or minimal). Arabic and English lines each keep their own direction.",
+        "ar": "يضيف عنوانًا أو شريطًا سفليًا من هوية القناة (شريط أو مربع أو بسيط) أو يغيّره أو يزيله. ويحتفظ كل سطر عربي أو إنجليزي باتجاهه."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "set",
+              "remove"
+            ]
+          },
+          "title_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "box",
+              "minimal"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "lang": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "required": [
+                "text",
+                "lang"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 500,
+            "maximum": 600000
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "studio_transcribe_on_device",
+      "capability": "transcribe",
+      "server": "write",
+      "title": {
+        "en": "Transcribe on this computer",
+        "ar": "التفريغ النصي على هذا الجهاز"
+      },
+      "description": {
+        "en": "Transcribes on this computer into a caption draft, with Quran segments matched by the server. Spends no caption minutes. Returns model_missing when the model isn't downloaded; only the person can download it in Studio.",
+        "ar": "يفرّغ الكلام نصيًا على هذا الجهاز إلى مسودة ترجمة نصية، مع مطابقة مقاطع القرآن على الخادم. لا يستهلك دقائق الترجمة النصية. ويعيد model_missing إذا لم يكن النموذج منزَّلًا، ولا ينزّله إلا الشخص من الاستوديو."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "pattern": "^m_[0-9a-f]{32}$",
+            "description": "Opaque media handle from studio_pick_files or studio_list_media."
+          },
+          "video_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "ar",
+              "en",
+              "auto"
+            ],
+            "default": "auto"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "handle"
+        ]
+      }
+    },
+    {
+      "name": "studio_captions_edit",
+      "capability": "captions",
+      "server": "none",
+      "title": {
+        "en": "Edit a caption draft",
+        "ar": "تعديل مسودة الترجمة النصية"
+      },
+      "description": {
+        "en": "Splits, merges, nudges, deletes or rewrites cues in a caption draft. Quran segments stay as the server sent them.",
+        "ar": "يقسّم مقاطع مسودة الترجمة النصية أو يدمجها أو يزيحها أو يحذفها أو يعدّل نصها. وتبقى مقاطع القرآن كما أرسلها الخادم."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "ops": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "split"
+                    },
+                    "cue_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "at_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "cue_id",
+                    "at_ms"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "merge"
+                    },
+                    "cue_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "next_cue_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "cue_id",
+                    "next_cue_id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "nudge"
+                    },
+                    "cue_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "delta_ms": {
+                      "type": "integer",
+                      "minimum": -60000,
+                      "maximum": 60000
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "cue_id",
+                    "delta_ms"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "delete"
+                    },
+                    "cue_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "cue_id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "set_text"
+                    },
+                    "cue_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "cue_id",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "draft_id",
+          "ops"
+        ]
+      }
+    },
+    {
+      "name": "studio_captions_file",
+      "capability": "captions",
+      "server": "none",
+      "title": {
+        "en": "Import or export a caption file",
+        "ar": "استيراد ملف ترجمة نصية أو تصديره"
+      },
+      "description": {
+        "en": "Imports an SRT or VTT file from an allowed folder into a draft, or exports a draft to Studio's folder. Files are at most 1 MB (captions_too_large).",
+        "ar": "يستورد ملف SRT أو VTT من مجلد مسموح به إلى مسودة، أو يصدّر مسودة إلى مجلد الاستوديو. لا يتجاوز حجم الملف ١ ميغابايت (captions_too_large)."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "import",
+              "export"
+            ]
+          },
+          "handle": {
+            "type": "string",
+            "pattern": "^m_[0-9a-f]{32}$",
+            "description": "Opaque media handle from studio_pick_files or studio_list_media."
+          },
+          "draft_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "video_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "srt",
+              "vtt"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "ar",
+              "en"
+            ]
+          },
+          "output_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+$",
+            "description": "File name only, written inside Studio's own folder."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "studio_thumbnail_from_frame",
+      "capability": "thumbnails",
+      "server": "write",
+      "title": {
+        "en": "Thumbnail from a frame",
+        "ar": "صورة مصغرة من لقطة"
+      },
+      "description": {
+        "en": "Grabs a frame from a local file and sets it as the video's thumbnail (at least 320×180, at most 2 MB).",
+        "ar": "يلتقط لقطة من ملف محلي ويجعلها الصورة المصغرة للمرئي (لا تقل عن ٣٢٠×١٨٠ ولا تزيد على ٢ ميغابايت)."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "handle": {
+            "type": "string",
+            "pattern": "^m_[0-9a-f]{32}$",
+            "description": "Opaque media handle from studio_pick_files or studio_list_media."
+          },
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "video_id",
+          "handle",
+          "at_ms"
+        ]
+      }
+    },
+    {
+      "name": "studio_analytics_export",
+      "capability": "analytics",
+      "server": "read",
+      "title": {
+        "en": "Export analytics",
+        "ar": "تصدير الإحصاءات"
+      },
+      "description": {
+        "en": "Writes a CSV (UTF-8 with BOM) of a date range to Studio's folder, for the channel or one video.",
+        "ar": "يكتب ملف CSV (بترميز UTF-8 مع علامة BOM) لفترة زمنية في مجلد الاستوديو، للقناة أو لمرئي واحد."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The channel to act on (AGT-D5)."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "video_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "output_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+$",
+            "description": "File name only, written inside Studio's own folder."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "channel_id",
+          "from",
+          "to"
+        ]
+      }
+    },
+    {
+      "name": "studio_videos",
+      "capability": "server_actions",
+      "server": "write",
+      "title": {
+        "en": "Videos",
+        "ar": "المرئيات"
+      },
+      "description": {
+        "en": "What Studio's video screens do on the server: get, update or bulk update details, schedule, publish, move to trash for 30 days and restore. Publishing, making an existing video public and bulk trash ask the person in Studio first.",
+        "ar": "ما تفعله شاشات المرئيات في الاستوديو على الخادم: عرض التفاصيل أو تعديلها أو تعديلها جماعيًا، والجدولة، والنشر، والنقل إلى المحذوفات لمدة ثلاثين يومًا، والاستعادة. ويُسأل الشخص في الاستوديو أولًا قبل النشر أو جعل مرئي موجود عامًا أو الحذف الجماعي."
+      },
+      "readOnly": false,
+      "destructive": true,
+      "requiresConfirmation": true,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "get",
+              "update",
+              "bulk_update",
+              "schedule",
+              "publish",
+              "delete",
+              "restore"
+            ]
+          },
+          "channel_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The channel to act on (AGT-D5)."
+          },
+          "video_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "fields": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 5000
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                "maxItems": 30
+              },
+              "category": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "title_localized": {
+                "type": "object",
+                "propertyNames": {
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 5000
+                }
+              },
+              "description_localized": {
+                "type": "object",
+                "propertyNames": {
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 5000
+                }
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "unlisted",
+                  "private"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          },
+          "publish_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "channel_id",
+          "video_ids"
+        ]
+      }
+    },
+    {
+      "name": "studio_playlists",
+      "capability": "server_actions",
+      "server": "write",
+      "title": {
+        "en": "Playlists",
+        "ar": "قوائم التشغيل"
+      },
+      "description": {
+        "en": "Lists, creates, updates, reorders and deletes playlists, and adds or removes videos, as Studio's playlist screen does.",
+        "ar": "يعرض قوائم التشغيل وينشئها ويعدّلها ويعيد ترتيبها ويحذفها، ويضيف المرئيات إليها أو يزيلها، كما تفعل شاشة قوائم التشغيل في الاستوديو."
+      },
+      "readOnly": false,
+      "destructive": true,
+      "requiresConfirmation": true,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create",
+              "update",
+              "add_videos",
+              "remove_videos",
+              "reorder",
+              "delete"
+            ]
+          },
+          "channel_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The channel to act on (AGT-D5)."
+          },
+          "playlist_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted",
+              "private"
+            ]
+          },
+          "video_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "channel_id"
+        ]
+      }
+    },
+    {
+      "name": "studio_captions_publish",
+      "capability": "captions",
+      "server": "write",
+      "title": {
+        "en": "Publish captions",
+        "ar": "نشر الترجمة النصية"
+      },
+      "description": {
+        "en": "Publishes a caption draft to the video.",
+        "ar": "ينشر مسودة الترجمة النصية على المرئي."
+      },
+      "readOnly": false,
+      "destructive": false,
+      "requiresConfirmation": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "draft_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "ar",
+              "en"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "video_id",
+          "draft_id",
+          "language"
+        ]
+      }
+    }
+  ]
+}

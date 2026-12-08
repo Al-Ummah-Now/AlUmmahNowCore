@@ -103,6 +103,11 @@ pub struct ApiCall {
     pub body_json: Option<String>,
     /// Makes a POST/PATCH safe to retry.
     pub idempotency_key: Option<String>,
+    /// Desktop Studio only: the approved agent whose session asked for this call (AUN-AGENTS-LOCAL
+    /// `AGT-D17`). Sent as `X-AUN-Agent`, sanitized (see `sanitize_agent_name`). `None` for calls
+    /// the person made; a name with nothing printable left fails with `invalid_agent_name`.
+    #[uniffi(default = None)]
+    pub agent_name: Option<String>,
 }
 
 /// Static description of an operation.
@@ -190,6 +195,7 @@ fn finish_request(
         req.body = aun_api::Body::Json(v);
     }
     req.idempotency_key = idempotency_key;
+    aun_api::client::agent_header(req.agent_name.as_deref())?;
     Ok(req)
 }
 
@@ -205,6 +211,7 @@ pub(crate) fn build_request(call: ApiCall) -> Result<RequestSpec, AunError> {
     if op.auth_required {
         req.auth = aun_api::AuthMode::Required;
     }
+    req.agent_name = call.agent_name;
     finish_request(
         req,
         call.query,
@@ -232,6 +239,9 @@ pub struct PathCall {
     pub idempotency_key: Option<String>,
     /// Fail with `Unauthorized` instead of calling anonymously when there is no token.
     pub auth_required: bool,
+    /// As [`ApiCall::agent_name`]: sent as `X-AUN-Agent` for agent-session calls.
+    #[uniffi(default = None)]
+    pub agent_name: Option<String>,
 }
 
 pub(crate) fn build_path_request(call: PathCall) -> Result<RequestSpec, AunError> {
@@ -277,6 +287,7 @@ pub(crate) fn build_path_request(call: PathCall) -> Result<RequestSpec, AunError
     if call.auth_required {
         req.auth = aun_api::AuthMode::Required;
     }
+    req.agent_name = call.agent_name;
     finish_request(
         req,
         call.query,

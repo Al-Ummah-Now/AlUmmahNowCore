@@ -72,6 +72,7 @@ Console.WriteLine(AunCoreMethods.CoreVersion());
 | `aun-player` | Platform-neutral player behaviour (queue, resume, quality selection, repeat, sleep timer) with a conformance suite (`docs/PLAYER_BEHAVIOUR.md`) |
 | `aun-search` | Search suggestions client, grouping, recent searches, Arabic-aware normalisation and highlight |
 | `aun-downloads` | Offline downloads manifest, storage policy and availability sync |
+| `aun-agent-local` | Agents driving desktop Studio: `studio_*` tool schemas, local MCP JSON-RPC framing, allowed-folder media handles, the activity list |
 | `aun-updates` | App update checks: version precedence (`spec/app-updates`), signed release manifests, update key lists, the notice decision |
 | `aun-telemetry` | Consent-gated analytics, QoE events, crash breadcrumbs, PII scrubbing |
 | `aun-i18n` | Translation bundles, plural rules, locale switching and bidi helpers. Not wired into the FFI yet; the apps localise natively |

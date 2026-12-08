@@ -23,6 +23,7 @@ aun-player = { path = "crates/aun-player" }
 aun-downloads = { path = "crates/aun-downloads" }
 aun-search = { path = "crates/aun-search" }
 aun-updates = { path = "crates/aun-updates" }
+aun-agent-local = { path = "crates/aun-agent-local" }
 
 uniffi = { version = "=0.31.0" }
 thiserror = "2"

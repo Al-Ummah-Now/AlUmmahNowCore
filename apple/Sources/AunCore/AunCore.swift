@@ -637,6 +637,756 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * The local 30-day activity list (never leaves the computer).
+ */
+public protocol AgentActivityLogProtocol: AnyObject, Sendable {
+    
+    func clear() throws 
+    
+    /**
+     * The newest `limit` rows, newest first.
+     */
+    func list(limit: UInt32) throws  -> [AgentActivityEntry]
+    
+    /**
+     * Removes rows older than 30 days. Returns how many were removed.
+     */
+    func prune() throws  -> UInt32
+    
+    /**
+     * Records an action now.
+     */
+    func record(input: AgentActivityInput) throws  -> AgentActivityEntry
+    
+}
+/**
+ * The local 30-day activity list (never leaves the computer).
+ */
+open class AgentActivityLog: AgentActivityLogProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aun_core_fn_clone_agentactivitylog(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aun_core_fn_free_agentactivitylog(handle, $0) }
+    }
+
+    
+    /**
+     * Opens (or creates) the log at `file_path` (app support directory) and prunes rows older
+     * than 30 days. One open handle per file (`storage` error otherwise).
+     */
+public static func `open`(filePath: String)throws  -> AgentActivityLog  {
+    return try  FfiConverterTypeAgentActivityLog_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_agentactivitylog_open(
+        FfiConverterString.lower(filePath),$0
+    )
+})
+}
+    
+
+    
+open func clear()throws   {try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentactivitylog_clear(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * The newest `limit` rows, newest first.
+     */
+open func list(limit: UInt32)throws  -> [AgentActivityEntry]  {
+    return try  FfiConverterSequenceTypeAgentActivityEntry.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentactivitylog_list(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(limit),$0
+    )
+})
+}
+    
+    /**
+     * Removes rows older than 30 days. Returns how many were removed.
+     */
+open func prune()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentactivitylog_prune(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Records an action now.
+     */
+open func record(input: AgentActivityInput)throws  -> AgentActivityEntry  {
+    return try  FfiConverterTypeAgentActivityEntry_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentactivitylog_record(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAgentActivityInput_lower(input),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentActivityLog: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = AgentActivityLog
+
+    public static func lift(_ handle: UInt64) throws -> AgentActivityLog {
+        return AgentActivityLog(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: AgentActivityLog) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentActivityLog {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AgentActivityLog, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityLog_lift(_ handle: UInt64) throws -> AgentActivityLog {
+    return try FfiConverterTypeAgentActivityLog.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityLog_lower(_ value: AgentActivityLog) -> UInt64 {
+    return FfiConverterTypeAgentActivityLog.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Splits bytes read from the pipe/socket into frames (one JSON-RPC message per line).
+ */
+public protocol AgentFrameDecoderProtocol: AnyObject, Sendable {
+    
+    func push(bytes: Data) throws  -> [AgentFrame]
+    
+}
+/**
+ * Splits bytes read from the pipe/socket into frames (one JSON-RPC message per line).
+ */
+open class AgentFrameDecoder: AgentFrameDecoderProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aun_core_fn_clone_agentframedecoder(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_aun_core_fn_constructor_agentframedecoder_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aun_core_fn_free_agentframedecoder(handle, $0) }
+    }
+
+    
+
+    
+open func push(bytes: Data)throws  -> [AgentFrame]  {
+    return try  FfiConverterSequenceTypeAgentFrame.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentframedecoder_push(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentFrameDecoder: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = AgentFrameDecoder
+
+    public static func lift(_ handle: UInt64) throws -> AgentFrameDecoder {
+        return AgentFrameDecoder(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: AgentFrameDecoder) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentFrameDecoder {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AgentFrameDecoder, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentFrameDecoder_lift(_ handle: UInt64) throws -> AgentFrameDecoder {
+    return try FfiConverterTypeAgentFrameDecoder.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentFrameDecoder_lower(_ value: AgentFrameDecoder) -> UInt64 {
+    return FfiConverterTypeAgentFrameDecoder.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Allowed folders and opaque media handles for one agent session. Paths are canonicalised;
+ * `..` (`path_traversal`), symlinks out of an allowed folder (`symlink_escape`) and anything
+ * else outside (`file_not_allowed`) are refused. Drop it when the session ends.
+ */
+public protocol AgentMediaHandlesProtocol: AnyObject, Sendable {
+    
+    /**
+     * Allows a folder (from Settings). Returns its canonical path.
+     */
+    func allowFolder(path: String) throws  -> String
+    
+    func allowedFolders() throws  -> [String]
+    
+    /**
+     * Forgets every handle (session ended).
+     */
+    func clear() throws 
+    
+    /**
+     * Issues (or returns) the handle for a file inside an allowed folder.
+     */
+    func issueHandle(path: String) throws  -> AgentMediaFile
+    
+    /**
+     * Video files under `folder` (or every allowed folder), as handles, at most `max`.
+     */
+    func listMedia(folder: String?, max: UInt32) throws  -> [AgentMediaFile]
+    
+    /**
+     * Issues a handle for a file the person picked in Studio's own picker.
+     */
+    func registerPicked(path: String) throws  -> AgentMediaFile
+    
+    /**
+     * Stops allowing a folder; its handles stop resolving. Returns whether it was allowed.
+     */
+    func removeFolder(path: String) throws  -> Bool
+    
+    /**
+     * The file behind a handle, re-checked now (`unknown_handle` if it changed or is gone).
+     */
+    func resolve(handle: String) throws  -> AgentMediaFile
+    
+    /**
+     * A caption file behind a handle, at most 1 MB (`captions_too_large`).
+     */
+    func resolveCaptionFile(handle: String) throws  -> AgentMediaFile
+    
+}
+/**
+ * Allowed folders and opaque media handles for one agent session. Paths are canonicalised;
+ * `..` (`path_traversal`), symlinks out of an allowed folder (`symlink_escape`) and anything
+ * else outside (`file_not_allowed`) are refused. Drop it when the session ends.
+ */
+open class AgentMediaHandles: AgentMediaHandlesProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aun_core_fn_clone_agentmediahandles(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_aun_core_fn_constructor_agentmediahandles_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aun_core_fn_free_agentmediahandles(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Allows a folder (from Settings). Returns its canonical path.
+     */
+open func allowFolder(path: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_allow_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+open func allowedFolders()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_allowed_folders(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Forgets every handle (session ended).
+     */
+open func clear()throws   {try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_clear(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * Issues (or returns) the handle for a file inside an allowed folder.
+     */
+open func issueHandle(path: String)throws  -> AgentMediaFile  {
+    return try  FfiConverterTypeAgentMediaFile_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_issue_handle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+    /**
+     * Video files under `folder` (or every allowed folder), as handles, at most `max`.
+     */
+open func listMedia(folder: String?, max: UInt32)throws  -> [AgentMediaFile]  {
+    return try  FfiConverterSequenceTypeAgentMediaFile.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_list_media(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(folder),
+        FfiConverterUInt32.lower(max),$0
+    )
+})
+}
+    
+    /**
+     * Issues a handle for a file the person picked in Studio's own picker.
+     */
+open func registerPicked(path: String)throws  -> AgentMediaFile  {
+    return try  FfiConverterTypeAgentMediaFile_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_register_picked(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+    /**
+     * Stops allowing a folder; its handles stop resolving. Returns whether it was allowed.
+     */
+open func removeFolder(path: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_remove_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+    /**
+     * The file behind a handle, re-checked now (`unknown_handle` if it changed or is gone).
+     */
+open func resolve(handle: String)throws  -> AgentMediaFile  {
+    return try  FfiConverterTypeAgentMediaFile_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_resolve(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(handle),$0
+    )
+})
+}
+    
+    /**
+     * A caption file behind a handle, at most 1 MB (`captions_too_large`).
+     */
+open func resolveCaptionFile(handle: String)throws  -> AgentMediaFile  {
+    return try  FfiConverterTypeAgentMediaFile_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentmediahandles_resolve_caption_file(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(handle),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentMediaHandles: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = AgentMediaHandles
+
+    public static func lift(_ handle: UInt64) throws -> AgentMediaHandles {
+        return AgentMediaHandles(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: AgentMediaHandles) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentMediaHandles {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AgentMediaHandles, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentMediaHandles_lift(_ handle: UInt64) throws -> AgentMediaHandles {
+    return try FfiConverterTypeAgentMediaHandles.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentMediaHandles_lower(_ value: AgentMediaHandles) -> UInt64 {
+    return FfiConverterTypeAgentMediaHandles.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Studio's own output folder: tools write only here, under plain file names, and never over a
+ * file Studio didn't create.
+ */
+public protocol AgentOutputFolderProtocol: AnyObject, Sendable {
+    
+    /**
+     * Records that Studio wrote `path`, so a later export may replace it.
+     */
+    func markCreated(path: String) throws 
+    
+    /**
+     * Where to write `name`; `output_not_allowed` for bad names or files Studio didn't create.
+     */
+    func outputPath(name: String, overwrite: Bool) throws  -> String
+    
+    func root()  -> String
+    
+}
+/**
+ * Studio's own output folder: tools write only here, under plain file names, and never over a
+ * file Studio didn't create.
+ */
+open class AgentOutputFolder: AgentOutputFolderProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aun_core_fn_clone_agentoutputfolder(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aun_core_fn_free_agentoutputfolder(handle, $0) }
+    }
+
+    
+    /**
+     * Opens (creating if needed) e.g. `~/Movies/Al Ummah Now Studio`.
+     */
+public static func `open`(path: String)throws  -> AgentOutputFolder  {
+    return try  FfiConverterTypeAgentOutputFolder_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_agentoutputfolder_open(
+        FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+
+    
+    /**
+     * Records that Studio wrote `path`, so a later export may replace it.
+     */
+open func markCreated(path: String)throws   {try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentoutputfolder_mark_created(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),$0
+    )
+}
+}
+    
+    /**
+     * Where to write `name`; `output_not_allowed` for bad names or files Studio didn't create.
+     */
+open func outputPath(name: String, overwrite: Bool)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_agentoutputfolder_output_path(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterBool.lower(overwrite),$0
+    )
+})
+}
+    
+open func root() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_agentoutputfolder_root(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentOutputFolder: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = AgentOutputFolder
+
+    public static func lift(_ handle: UInt64) throws -> AgentOutputFolder {
+        return AgentOutputFolder(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: AgentOutputFolder) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentOutputFolder {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AgentOutputFolder, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentOutputFolder_lift(_ handle: UInt64) throws -> AgentOutputFolder {
+    return try FfiConverterTypeAgentOutputFolder.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentOutputFolder_lower(_ value: AgentOutputFolder) -> UInt64 {
+    return FfiConverterTypeAgentOutputFolder.lower(value)
+}
+
+
+
+
+
+
+/**
  * The api-videos client. Share one per account.
  */
 public protocol ApiClientProtocol: AnyObject, Sendable {
@@ -6973,6 +7723,457 @@ public func FfiConverterTypeAccountInfo_lower(_ value: AccountInfo) -> RustBuffe
 
 
 /**
+ * One row of the activity list.
+ */
+public struct AgentActivityEntry: Equatable, Hashable {
+    public var id: String
+    public var atMs: Int64
+    public var agentName: String
+    public var tool: String
+    public var summary: String
+    public var status: AgentActivityStatus
+    public var errorCode: String?
+    public var server: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, atMs: Int64, agentName: String, tool: String, summary: String, status: AgentActivityStatus, errorCode: String?, server: Bool) {
+        self.id = id
+        self.atMs = atMs
+        self.agentName = agentName
+        self.tool = tool
+        self.summary = summary
+        self.status = status
+        self.errorCode = errorCode
+        self.server = server
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentActivityEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentActivityEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentActivityEntry {
+        return
+            try AgentActivityEntry(
+                id: FfiConverterString.read(from: &buf), 
+                atMs: FfiConverterInt64.read(from: &buf), 
+                agentName: FfiConverterString.read(from: &buf), 
+                tool: FfiConverterString.read(from: &buf), 
+                summary: FfiConverterString.read(from: &buf), 
+                status: FfiConverterTypeAgentActivityStatus.read(from: &buf), 
+                errorCode: FfiConverterOptionString.read(from: &buf), 
+                server: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentActivityEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterInt64.write(value.atMs, into: &buf)
+        FfiConverterString.write(value.agentName, into: &buf)
+        FfiConverterString.write(value.tool, into: &buf)
+        FfiConverterString.write(value.summary, into: &buf)
+        FfiConverterTypeAgentActivityStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.errorCode, into: &buf)
+        FfiConverterBool.write(value.server, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityEntry_lift(_ buf: RustBuffer) throws -> AgentActivityEntry {
+    return try FfiConverterTypeAgentActivityEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityEntry_lower(_ value: AgentActivityEntry) -> RustBuffer {
+    return FfiConverterTypeAgentActivityEntry.lower(value)
+}
+
+
+/**
+ * What to record in the activity list.
+ */
+public struct AgentActivityInput: Equatable, Hashable {
+    public var agentName: String
+    /**
+     * The `studio_*` tool or a session event such as `session_start`.
+     */
+    public var tool: String
+    public var summary: String
+    public var status: AgentActivityStatus
+    public var errorCode: String?
+    public var server: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(agentName: String, 
+        /**
+         * The `studio_*` tool or a session event such as `session_start`.
+         */tool: String, summary: String, status: AgentActivityStatus, errorCode: String? = nil, server: Bool = false) {
+        self.agentName = agentName
+        self.tool = tool
+        self.summary = summary
+        self.status = status
+        self.errorCode = errorCode
+        self.server = server
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentActivityInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentActivityInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentActivityInput {
+        return
+            try AgentActivityInput(
+                agentName: FfiConverterString.read(from: &buf), 
+                tool: FfiConverterString.read(from: &buf), 
+                summary: FfiConverterString.read(from: &buf), 
+                status: FfiConverterTypeAgentActivityStatus.read(from: &buf), 
+                errorCode: FfiConverterOptionString.read(from: &buf), 
+                server: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentActivityInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.agentName, into: &buf)
+        FfiConverterString.write(value.tool, into: &buf)
+        FfiConverterString.write(value.summary, into: &buf)
+        FfiConverterTypeAgentActivityStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.errorCode, into: &buf)
+        FfiConverterBool.write(value.server, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityInput_lift(_ buf: RustBuffer) throws -> AgentActivityInput {
+    return try FfiConverterTypeAgentActivityInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityInput_lower(_ value: AgentActivityInput) -> RustBuffer {
+    return FfiConverterTypeAgentActivityInput.lower(value)
+}
+
+
+/**
+ * One line out of [`AgentFrameDecoder::push`]: `line` to parse, or `error` (oversized or not
+ * UTF-8) to answer with an invalid-request error.
+ */
+public struct AgentFrame: Equatable, Hashable {
+    public var line: String?
+    public var error: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(line: String?, error: String?) {
+        self.line = line
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentFrame: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentFrame: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentFrame {
+        return
+            try AgentFrame(
+                line: FfiConverterOptionString.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentFrame, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.line, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentFrame_lift(_ buf: RustBuffer) throws -> AgentFrame {
+    return try FfiConverterTypeAgentFrame.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentFrame_lower(_ value: AgentFrame) -> RustBuffer {
+    return FfiConverterTypeAgentFrame.lower(value)
+}
+
+
+/**
+ * A file behind an opaque handle. `path` is for Studio only; never send it to the agent.
+ */
+public struct AgentMediaFile: Equatable, Hashable {
+    public var handle: String
+    public var path: String
+    public var fileName: String
+    public var sizeBytes: UInt64
+    public var modifiedMs: Int64
+    public var origin: AgentHandleOrigin
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(handle: String, path: String, fileName: String, sizeBytes: UInt64, modifiedMs: Int64, origin: AgentHandleOrigin) {
+        self.handle = handle
+        self.path = path
+        self.fileName = fileName
+        self.sizeBytes = sizeBytes
+        self.modifiedMs = modifiedMs
+        self.origin = origin
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentMediaFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentMediaFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentMediaFile {
+        return
+            try AgentMediaFile(
+                handle: FfiConverterString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                modifiedMs: FfiConverterInt64.read(from: &buf), 
+                origin: FfiConverterTypeAgentHandleOrigin.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentMediaFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.handle, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterInt64.write(value.modifiedMs, into: &buf)
+        FfiConverterTypeAgentHandleOrigin.write(value.origin, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentMediaFile_lift(_ buf: RustBuffer) throws -> AgentMediaFile {
+    return try FfiConverterTypeAgentMediaFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentMediaFile_lower(_ value: AgentMediaFile) -> RustBuffer {
+    return FfiConverterTypeAgentMediaFile.lower(value)
+}
+
+
+/**
+ * One parsed JSON-RPC message. JSON values are compact JSON text.
+ */
+public struct AgentRpcMessage: Equatable, Hashable {
+    public var kind: AgentRpcKind
+    /**
+     * The id as JSON (`7` or `"abc"`); `None` for notifications and unreadable requests.
+     */
+    public var idJson: String?
+    public var method: String?
+    public var paramsJson: String?
+    public var resultJson: String?
+    public var errorCode: Int64?
+    public var errorMessage: String?
+    public var errorDataJson: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: AgentRpcKind, 
+        /**
+         * The id as JSON (`7` or `"abc"`); `None` for notifications and unreadable requests.
+         */idJson: String?, method: String?, paramsJson: String?, resultJson: String?, errorCode: Int64?, errorMessage: String?, errorDataJson: String?) {
+        self.kind = kind
+        self.idJson = idJson
+        self.method = method
+        self.paramsJson = paramsJson
+        self.resultJson = resultJson
+        self.errorCode = errorCode
+        self.errorMessage = errorMessage
+        self.errorDataJson = errorDataJson
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentRpcMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentRpcMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentRpcMessage {
+        return
+            try AgentRpcMessage(
+                kind: FfiConverterTypeAgentRpcKind.read(from: &buf), 
+                idJson: FfiConverterOptionString.read(from: &buf), 
+                method: FfiConverterOptionString.read(from: &buf), 
+                paramsJson: FfiConverterOptionString.read(from: &buf), 
+                resultJson: FfiConverterOptionString.read(from: &buf), 
+                errorCode: FfiConverterOptionInt64.read(from: &buf), 
+                errorMessage: FfiConverterOptionString.read(from: &buf), 
+                errorDataJson: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentRpcMessage, into buf: inout [UInt8]) {
+        FfiConverterTypeAgentRpcKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.idJson, into: &buf)
+        FfiConverterOptionString.write(value.method, into: &buf)
+        FfiConverterOptionString.write(value.paramsJson, into: &buf)
+        FfiConverterOptionString.write(value.resultJson, into: &buf)
+        FfiConverterOptionInt64.write(value.errorCode, into: &buf)
+        FfiConverterOptionString.write(value.errorMessage, into: &buf)
+        FfiConverterOptionString.write(value.errorDataJson, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentRpcMessage_lift(_ buf: RustBuffer) throws -> AgentRpcMessage {
+    return try FfiConverterTypeAgentRpcMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentRpcMessage_lower(_ value: AgentRpcMessage) -> RustBuffer {
+    return FfiConverterTypeAgentRpcMessage.lower(value)
+}
+
+
+/**
+ * A parsed `tools/call`.
+ */
+public struct AgentToolCall: Equatable, Hashable {
+    public var name: String
+    /**
+     * Always a JSON object.
+     */
+    public var argumentsJson: String
+    /**
+     * Set when the agent repeats a call after `input_required`.
+     */
+    public var confirmationId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, 
+        /**
+         * Always a JSON object.
+         */argumentsJson: String, 
+        /**
+         * Set when the agent repeats a call after `input_required`.
+         */confirmationId: String?) {
+        self.name = name
+        self.argumentsJson = argumentsJson
+        self.confirmationId = confirmationId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentToolCall: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentToolCall: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentToolCall {
+        return
+            try AgentToolCall(
+                name: FfiConverterString.read(from: &buf), 
+                argumentsJson: FfiConverterString.read(from: &buf), 
+                confirmationId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentToolCall, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.argumentsJson, into: &buf)
+        FfiConverterOptionString.write(value.confirmationId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentToolCall_lift(_ buf: RustBuffer) throws -> AgentToolCall {
+    return try FfiConverterTypeAgentToolCall.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentToolCall_lower(_ value: AgentToolCall) -> RustBuffer {
+    return FfiConverterTypeAgentToolCall.lower(value)
+}
+
+
+/**
  * A call to one OpenAPI operation.
  */
 public struct ApiCall: Equatable, Hashable {
@@ -6991,6 +8192,12 @@ public struct ApiCall: Equatable, Hashable {
      * Makes a POST/PATCH safe to retry.
      */
     public var idempotencyKey: String?
+    /**
+     * Desktop Studio only: the approved agent whose session asked for this call (AUN-AGENTS-LOCAL
+     * `AGT-D17`). Sent as `X-AUN-Agent`, sanitized (see `sanitize_agent_name`). `None` for calls
+     * the person made; a name with nothing printable left fails with `invalid_agent_name`.
+     */
+    public var agentName: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -7003,13 +8210,19 @@ public struct ApiCall: Equatable, Hashable {
          */bodyJson: String?, 
         /**
          * Makes a POST/PATCH safe to retry.
-         */idempotencyKey: String?) {
+         */idempotencyKey: String?, 
+        /**
+         * Desktop Studio only: the approved agent whose session asked for this call (AUN-AGENTS-LOCAL
+         * `AGT-D17`). Sent as `X-AUN-Agent`, sanitized (see `sanitize_agent_name`). `None` for calls
+         * the person made; a name with nothing printable left fails with `invalid_agent_name`.
+         */agentName: String? = nil) {
         self.operationId = operationId
         self.pathParams = pathParams
         self.query = query
         self.headers = headers
         self.bodyJson = bodyJson
         self.idempotencyKey = idempotencyKey
+        self.agentName = agentName
     }
 
     
@@ -7033,7 +8246,8 @@ public struct FfiConverterTypeApiCall: FfiConverterRustBuffer {
                 query: FfiConverterDictionaryStringString.read(from: &buf), 
                 headers: FfiConverterDictionaryStringString.read(from: &buf), 
                 bodyJson: FfiConverterOptionString.read(from: &buf), 
-                idempotencyKey: FfiConverterOptionString.read(from: &buf)
+                idempotencyKey: FfiConverterOptionString.read(from: &buf), 
+                agentName: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -7044,6 +8258,7 @@ public struct FfiConverterTypeApiCall: FfiConverterRustBuffer {
         FfiConverterDictionaryStringString.write(value.headers, into: &buf)
         FfiConverterOptionString.write(value.bodyJson, into: &buf)
         FfiConverterOptionString.write(value.idempotencyKey, into: &buf)
+        FfiConverterOptionString.write(value.agentName, into: &buf)
     }
 }
 
@@ -9596,6 +10811,10 @@ public struct PathCall: Equatable, Hashable {
      * Fail with `Unauthorized` instead of calling anonymously when there is no token.
      */
     public var authRequired: Bool
+    /**
+     * As [`ApiCall::agent_name`]: sent as `X-AUN-Agent` for agent-session calls.
+     */
+    public var agentName: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -9617,7 +10836,10 @@ public struct PathCall: Equatable, Hashable {
          */idempotencyKey: String?, 
         /**
          * Fail with `Unauthorized` instead of calling anonymously when there is no token.
-         */authRequired: Bool) {
+         */authRequired: Bool, 
+        /**
+         * As [`ApiCall::agent_name`]: sent as `X-AUN-Agent` for agent-session calls.
+         */agentName: String? = nil) {
         self.method = method
         self.pathTemplate = pathTemplate
         self.pathParams = pathParams
@@ -9626,6 +10848,7 @@ public struct PathCall: Equatable, Hashable {
         self.bodyJson = bodyJson
         self.idempotencyKey = idempotencyKey
         self.authRequired = authRequired
+        self.agentName = agentName
     }
 
     
@@ -9651,7 +10874,8 @@ public struct FfiConverterTypePathCall: FfiConverterRustBuffer {
                 headers: FfiConverterDictionaryStringString.read(from: &buf), 
                 bodyJson: FfiConverterOptionString.read(from: &buf), 
                 idempotencyKey: FfiConverterOptionString.read(from: &buf), 
-                authRequired: FfiConverterBool.read(from: &buf)
+                authRequired: FfiConverterBool.read(from: &buf), 
+                agentName: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -9664,6 +10888,7 @@ public struct FfiConverterTypePathCall: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.bodyJson, into: &buf)
         FfiConverterOptionString.write(value.idempotencyKey, into: &buf)
         FfiConverterBool.write(value.authRequired, into: &buf)
+        FfiConverterOptionString.write(value.agentName, into: &buf)
     }
 }
 
@@ -13559,6 +14784,255 @@ public func FfiConverterTypeWaveformPeaks_lower(_ value: WaveformPeaks) -> RustB
     return FfiConverterTypeWaveformPeaks.lower(value)
 }
 
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum AgentActivityStatus: Equatable, Hashable {
+    
+    case ok
+    case error
+    case inputRequired
+    case declined
+    case stopped
+    case cancelled
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentActivityStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentActivityStatus: FfiConverterRustBuffer {
+    typealias SwiftType = AgentActivityStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentActivityStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ok
+        
+        case 2: return .error
+        
+        case 3: return .inputRequired
+        
+        case 4: return .declined
+        
+        case 5: return .stopped
+        
+        case 6: return .cancelled
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentActivityStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ok:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .error:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .inputRequired:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .declined:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .stopped:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityStatus_lift(_ buf: RustBuffer) throws -> AgentActivityStatus {
+    return try FfiConverterTypeAgentActivityStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentActivityStatus_lower(_ value: AgentActivityStatus) -> RustBuffer {
+    return FfiConverterTypeAgentActivityStatus.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum AgentHandleOrigin: Equatable, Hashable {
+    
+    /**
+     * Inside a folder the person allowed in Settings.
+     */
+    case allowedFolder
+    /**
+     * Picked by the person in Studio's file picker.
+     */
+    case picked
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentHandleOrigin: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentHandleOrigin: FfiConverterRustBuffer {
+    typealias SwiftType = AgentHandleOrigin
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentHandleOrigin {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .allowedFolder
+        
+        case 2: return .picked
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentHandleOrigin, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .allowedFolder:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .picked:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentHandleOrigin_lift(_ buf: RustBuffer) throws -> AgentHandleOrigin {
+    return try FfiConverterTypeAgentHandleOrigin.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentHandleOrigin_lower(_ value: AgentHandleOrigin) -> RustBuffer {
+    return FfiConverterTypeAgentHandleOrigin.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum AgentRpcKind: Equatable, Hashable {
+    
+    case request
+    case notification
+    case response
+    case error
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentRpcKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentRpcKind: FfiConverterRustBuffer {
+    typealias SwiftType = AgentRpcKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentRpcKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .request
+        
+        case 2: return .notification
+        
+        case 3: return .response
+        
+        case 4: return .error
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentRpcKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .request:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .notification:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .response:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .error:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentRpcKind_lift(_ buf: RustBuffer) throws -> AgentRpcKind {
+    return try FfiConverterTypeAgentRpcKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentRpcKind_lower(_ value: AgentRpcKind) -> RustBuffer {
+    return FfiConverterTypeAgentRpcKind.lower(value)
+}
+
+
 
 /**
  * Errors thrown to Swift (`AunError`), Kotlin (`AunException`) and C# (`AunException`).
@@ -17164,6 +18638,81 @@ fileprivate struct FfiConverterSequenceTypeAccountInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAgentActivityEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentActivityEntry]
+
+    public static func write(_ value: [AgentActivityEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentActivityEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentActivityEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentActivityEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentActivityEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAgentFrame: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentFrame]
+
+    public static func write(_ value: [AgentFrame], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentFrame.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentFrame] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentFrame]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentFrame.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAgentMediaFile: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentMediaFile]
+
+    public static func write(_ value: [AgentMediaFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentMediaFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentMediaFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentMediaFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentMediaFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeApiOperation: FfiConverterRustBuffer {
     typealias SwiftType = [ApiOperation]
 
@@ -18295,6 +19844,203 @@ public func coreVersion() -> String  {
 })
 }
 /**
+ * Checks a `tools/call` before Studio runs it: the tool exists, is available in
+ * `capabilities`, and `arguments_json` (an object, or `null`) has only known keys, every
+ * required key and the right JSON types. Errors carry `unknown_tool` / `invalid_arguments`.
+ */
+public func agentCheckToolCall(name: String, argumentsJson: String, capabilities: [String])throws   {try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_check_tool_call(
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(argumentsJson),
+        FfiConverterSequenceString.lower(capabilities),$0
+    )
+}
+}
+/**
+ * Studio's `initialize` result JSON (protocol version negotiated against the client's).
+ */
+public func agentInitializeResultJson(requestedVersion: String?, serverName: String, serverVersion: String, instructions: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_agent_initialize_result_json(
+        FfiConverterOptionString.lower(requestedVersion),
+        FfiConverterString.lower(serverName),
+        FfiConverterString.lower(serverVersion),
+        FfiConverterOptionString.lower(instructions),$0
+    )
+})
+}
+/**
+ * The `input_required` result JSON while Studio asks the person in a sheet.
+ */
+public func agentInputRequiredJson(confirmationId: String, promptEn: String, promptAr: String, locale: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_agent_input_required_json(
+        FfiConverterString.lower(confirmationId),
+        FfiConverterString.lower(promptEn),
+        FfiConverterString.lower(promptAr),
+        FfiConverterString.lower(locale),$0
+    )
+})
+}
+/**
+ * Whether `name` is a plain file name Studio may write in its own folder.
+ */
+public func agentIsValidOutputName(name: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_agent_is_valid_output_name(
+        FfiConverterString.lower(name),$0
+    )
+})
+}
+/**
+ * The caption file limit in bytes (1 MB).
+ */
+public func agentMaxCaptionFileBytes() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_agent_max_caption_file_bytes($0
+    )
+})
+}
+/**
+ * Reads `tools/call` params JSON.
+ */
+public func agentParseToolCall(paramsJson: String?)throws  -> AgentToolCall  {
+    return try  FfiConverterTypeAgentToolCall_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_parse_tool_call(
+        FfiConverterOptionString.lower(paramsJson),$0
+    )
+})
+}
+/**
+ * An error frame. `id_json` is `None` when the request couldn't be read. `app_code` (e.g.
+ * `feature_off`) goes in `error.data.code`.
+ */
+public func agentRpcErrorFrame(idJson: String?, code: Int64, message: String, appCode: String?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_rpc_error_frame(
+        FfiConverterOptionString.lower(idJson),
+        FfiConverterInt64.lower(code),
+        FfiConverterString.lower(message),
+        FfiConverterOptionString.lower(appCode),$0
+    )
+})
+}
+/**
+ * A notification frame (e.g. `notifications/tools/list_changed`).
+ */
+public func agentRpcNotificationFrame(method: String, paramsJson: String?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_rpc_notification_frame(
+        FfiConverterString.lower(method),
+        FfiConverterOptionString.lower(paramsJson),$0
+    )
+})
+}
+/**
+ * Parses one frame. A malformed message comes back as an `Error` message with the JSON-RPC
+ * code to answer with (parse error, invalid request, invalid params); send it with
+ * [`agent_rpc_error_frame`].
+ */
+public func agentRpcParse(line: String) -> AgentRpcMessage  {
+    return try!  FfiConverterTypeAgentRpcMessage_lift(try! rustCall() {
+    uniffi_aun_core_fn_func_agent_rpc_parse(
+        FfiConverterString.lower(line),$0
+    )
+})
+}
+/**
+ * A response frame (`\n`-terminated) for request `id_json` with `result_json`.
+ */
+public func agentRpcResultFrame(idJson: String, resultJson: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_rpc_result_frame(
+        FfiConverterString.lower(idJson),
+        FfiConverterString.lower(resultJson),$0
+    )
+})
+}
+/**
+ * A tool error result JSON (`isError: true`) with a stable code such as `model_missing`.
+ */
+public func agentToolErrorJson(code: String, message: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_agent_tool_error_json(
+        FfiConverterString.lower(code),
+        FfiConverterString.lower(message),$0
+    )
+})
+}
+/**
+ * A successful tool result JSON: `text` plus optional structured content.
+ */
+public func agentToolResultJson(text: String, structuredJson: String?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_tool_result_json(
+        FfiConverterString.lower(text),
+        FfiConverterOptionString.lower(structuredJson),$0
+    )
+})
+}
+/**
+ * The canonical `studio_*` tool catalog (`schema/tools.json`), verbatim.
+ */
+public func agentToolsCatalogJson() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_agent_tools_catalog_json($0
+    )
+})
+}
+/**
+ * The MCP `tools/list` result for this OS build: only tools whose capability is in
+ * `capabilities` (e.g. `["session","files","upload","encode"]`), titles and descriptions in
+ * `locale` (`ar*` → Arabic, else English).
+ */
+public func agentToolsListJson(locale: String, capabilities: [String])throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_tools_list_json(
+        FfiConverterString.lower(locale),
+        FfiConverterSequenceString.lower(capabilities),$0
+    )
+})
+}
+/**
+ * Wraps user-authored data (file names, titles, transcripts) in the untrusted-data envelope
+ * `{ "untrusted_content": true, "data": … }`, with control and bidi-override characters
+ * stripped from every string.
+ */
+public func agentUntrustedJson(dataJson: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_untrusted_json(
+        FfiConverterString.lower(dataJson),$0
+    )
+})
+}
+/**
+ * Checks a thumbnail: at least 320×180 (`thumbnail_too_small`) and at most 2 MB
+ * (`thumbnail_too_large`).
+ */
+public func agentValidateThumbnail(width: UInt32, height: UInt32, sizeBytes: UInt64)throws   {try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_agent_validate_thumbnail(
+        FfiConverterUInt32.lower(width),
+        FfiConverterUInt32.lower(height),
+        FfiConverterUInt64.lower(sizeBytes),$0
+    )
+}
+}
+/**
+ * Cleans an agent-reported name for the banner, the activity list and `X-AUN-Agent`: control
+ * characters (CR/LF included), invisible and bidi-override characters removed, whitespace
+ * collapsed and trimmed, at most 64 characters; Arabic is kept. Fails with
+ * `invalid_agent_name` when nothing printable is left.
+ */
+public func sanitizeAgentName(name: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_sanitize_agent_name(
+        FfiConverterString.lower(name),$0
+    )
+})
+}
+/**
  * Every operation the client knows (from the pinned OpenAPI document).
  */
 public func apiOperations() -> [ApiOperation]  {
@@ -18976,6 +20722,57 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_core_version() != 31198) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_func_agent_check_tool_call() != 19306) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_initialize_result_json() != 41243) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_input_required_json() != 27352) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_is_valid_output_name() != 16923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_max_caption_file_bytes() != 21999) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_parse_tool_call() != 35060) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_rpc_error_frame() != 39368) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_rpc_notification_frame() != 21216) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_rpc_parse() != 2922) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_rpc_result_frame() != 61430) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_tool_error_json() != 62962) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_tool_result_json() != 30212) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_tools_catalog_json() != 39721) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_tools_list_json() != 15815) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_untrusted_json() != 5564) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_agent_validate_thumbnail() != 33391) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_sanitize_agent_name() != 29703) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_func_api_operations() != 5225) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -19145,6 +20942,57 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_upload_config_default() != 36473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentactivitylog_clear() != 63722) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentactivitylog_list() != 42816) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentactivitylog_prune() != 54372) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentactivitylog_record() != 38393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentframedecoder_push() != 57273) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_allow_folder() != 8449) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_allowed_folders() != 4730) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_clear() != 59352) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_issue_handle() != 40780) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_list_media() != 40428) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_register_picked() != 3298) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_remove_folder() != 43856) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_resolve() != 27425) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentmediahandles_resolve_caption_file() != 54810) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentoutputfolder_mark_created() != 65292) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentoutputfolder_output_path() != 44877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_agentoutputfolder_root() != 22255) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_request() != 47584) {
@@ -19706,6 +21554,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_uploadsourceopener_reopen() != 55556) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_agentactivitylog_open() != 36728) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_agentframedecoder_new() != 24470) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_agentmediahandles_new() != 63182) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_agentoutputfolder_open() != 46678) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_apiclient_new() != 27430) {

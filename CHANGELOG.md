@@ -7,6 +7,38 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- New crate `aun-agent-local` (AUN-AGENTS-LOCAL, agents driving desktop Studio on the same computer):
+  - `schema/tools.json`: the canonical `studio_*` tool list (25 tools from spec §5), with English and
+    Arabic titles and descriptions, JSON Schema 2020-12 `inputSchema`s, `readOnly` / `destructive` /
+    `requiresConfirmation` flags, whether the tool calls the server, and a `capability` tag so each OS
+    build lists only what it supports.
+  - MCP JSON-RPC 2.0 with the stdio framing (one message per line, 4 MiB cap, no batches), `initialize`
+    version negotiation (`2026-07-28`, `2025-11-25`), `tools/call` parsing, the `input_required`
+    confirmation envelope and the untrusted-data envelope.
+  - `MediaHandleStore`: allowed folders and opaque session handles (`m_<32 hex>`); paths are
+    canonicalised, `..` (`path_traversal`) and symlinks out of an allowed folder (`symlink_escape`) are
+    refused. `OutputFolder` writes only plain file names in Studio's folder and never over a file Studio
+    didn't create. Caption files ≤ 1 MB (`captions_too_large`), thumbnails ≥ 320×180 and ≤ 2 MB.
+  - `ActivityLog`: the local 30-day activity list (JSON Lines, store lock, pruned on open and on record).
+- `aun_common::agent_marker`: `sanitize_agent_name` (controls, CR/LF, invisible and bidi characters
+  removed, whitespace collapsed, ≤ 64 characters, Arabic kept) and the `X-AUN-Agent` wire value (non-ASCII
+  percent-encoded as UTF-8).
+- `aun-api`: `RequestSpec.agent_name` / `RequestSpec::with_agent` sends `X-AUN-Agent` per call, next to
+  `X-AUN-Client`; a name with nothing printable left fails with `invalid_agent_name` instead of dropping
+  the marker. Offline-queued writes keep their marker when replayed.
+- FFI: `ApiCall.agent_name` and `PathCall.agent_name` (default `None`); `agent_tools_catalog_json`,
+  `agent_tools_list_json`, `agent_check_tool_call`, `sanitize_agent_name`, `agent_validate_thumbnail`,
+  `agent_is_valid_output_name`, `agent_max_caption_file_bytes`, the `agent_rpc_*` frame helpers,
+  `agent_initialize_result_json`, `agent_parse_tool_call`, `agent_tool_result_json`,
+  `agent_tool_error_json`, `agent_input_required_json`, `agent_untrusted_json`, and the
+  `AgentMediaHandles`, `AgentOutputFolder`, `AgentFrameDecoder` and `AgentActivityLog` objects.
+
+### Changed
+
+- `X-AUN-Agent` is now a client-managed header: passing it in `headers` is refused, use `agent_name`.
+
 ## [0.4.0-rc.16] - 2026-12-07
 
 ### Added

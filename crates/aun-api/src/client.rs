@@ -192,6 +192,11 @@ pub struct RequestSpec {
     /// Caps the attempts for this request below the client's [`RetryPolicy`]. Interactive
     /// requests such as search suggestions set `Some(1)`: the next keystroke is the retry.
     pub max_attempts: Option<u32>,
+    /// The approved agent that asked for this call (desktop Studio's agent sessions,
+    /// AUN-AGENTS-LOCAL `AGT-D17`). Sent as `X-AUN-Agent` after
+    /// [`aun_common::agent_marker::sanitize_agent_name`]; a name with nothing printable left
+    /// fails the call instead of silently dropping the marker. `None` sends no marker.
+    pub agent_name: Option<String>,
 }
 
 impl RequestSpec {
@@ -206,7 +211,14 @@ impl RequestSpec {
             auth: AuthMode::Optional,
             idempotency_key: None,
             max_attempts: None,
+            agent_name: None,
         }
+    }
+
+    /// Marks this call as asked for by `agent_name` (see [`Self::agent_name`]).
+    pub fn with_agent(mut self, agent_name: impl Into<String>) -> Self {
+        self.agent_name = Some(agent_name.into());
+        self
     }
 
     fn retry_safe(&self) -> bool {
@@ -289,7 +301,23 @@ pub fn is_reserved_header(name: &str) -> bool {
             | "content-length"
             | "transfer-encoding"
             | "x-aun-client"
+            | "x-aun-agent"
     )
+}
+
+/// The `X-AUN-Agent` header value for a request's agent name: `Ok(None)` when the call has no
+/// agent, an error when the reported name has nothing printable left.
+pub fn agent_header(agent_name: Option<&str>) -> Result<Option<String>> {
+    let Some(raw) = agent_name else {
+        return Ok(None);
+    };
+    match aun_common::agent_marker::sanitize_agent_name(raw) {
+        Some(name) => Ok(Some(aun_common::agent_marker::agent_header_value(&name))),
+        None => Err(Error::InvalidInput {
+            code: Some("invalid_agent_name".into()),
+            message: "agent name has no printable characters".into(),
+        }),
+    }
 }
 
 /// Joins a relative API `path` onto `base_url` and guarantees the resulting URL remains on the
@@ -402,6 +430,8 @@ impl ApiClient {
             Some(a) => a.access_token().await,
             None => None,
         };
+        // Checked before the first attempt so a bad marker never reaches the network.
+        agent_header(req.agent_name.as_deref())?;
         if req.auth == AuthMode::Required && token.is_none() {
             return Err(Error::unauthorized(format!(
                 "{} requires sign-in",
@@ -467,6 +497,9 @@ impl ApiClient {
         }
         if let Some(l) = &self.config.locale {
             rb = rb.header(header::ACCEPT_LANGUAGE, l);
+        }
+        if let Some(agent) = agent_header(req.agent_name.as_deref()).map_err(|e| (e, None))? {
+            rb = rb.header(aun_common::agent_marker::AGENT_HEADER, agent);
         }
         if let Some(k) = &req.idempotency_key {
             rb = rb.header("Idempotency-Key", k);
