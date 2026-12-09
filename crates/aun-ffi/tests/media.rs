@@ -259,3 +259,114 @@ async fn models_and_on_device_transcription_without_the_feature() {
         );
     }
 }
+
+/// A small progressive MP4 as a platform encoder writes it (H.264 every 2 s, AAC stereo), or None
+/// without ffmpeg.
+fn small_mp4(dir: &std::path::Path) -> Option<String> {
+    let out = dir.join("rung.mp4");
+    let ran = std::process::Command::new("ffmpeg")
+        .args([
+            "-hide_banner",
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+        ])
+        .arg("testsrc2=size=320x240:rate=30:duration=8")
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=8",
+        ])
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            "60",
+        ])
+        .args(["-c:a", "aac", "-ac", "2", "-movflags", "+faststart"])
+        .arg(&out)
+        .output()
+        .ok()?;
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+    Some(out.to_string_lossy().into_owned())
+}
+
+#[tokio::test]
+async fn single_file_rendition_and_shared_audio_through_the_facade() {
+    assert_eq!(hls_audio_rendition(), "audio");
+    assert_eq!(hls_shared_audio_bitrate(), 128_000);
+    assert_eq!(hls_single_file_max_bytes(), 4 * 1024 * 1024 * 1024);
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mp4) = small_mp4(dir.path()) else {
+        eprintln!("skipped: ffmpeg not installed");
+        return;
+    };
+    let root = dir.path().join("hls");
+    let at = |name: &str| root.join(name).to_string_lossy().into_owned();
+
+    let video = hls_package_rendition(mp4.clone(), at("360p"), 6, HlsTracks::Video, true, None)
+        .await
+        .unwrap();
+    assert!(video.single_file);
+    let names: Vec<&str> = video.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(names, ["index.m3u8", "stream.mp4"]);
+    assert_eq!(video.segment_seconds.len(), 2);
+
+    let audio = hls_package_rendition(
+        mp4.clone(),
+        at(&hls_audio_rendition()),
+        6,
+        HlsTracks::Audio,
+        true,
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(audio.single_file);
+    let playlist = std::fs::read_to_string(root.join("audio/index.m3u8")).unwrap();
+    assert!(
+        playlist.contains("#EXT-X-MAP:URI=\"stream.mp4\",BYTERANGE=\""),
+        "{playlist}"
+    );
+
+    // The upload's file list: each rendition's playlist first, the audio beside the rungs
+    let files = renditions_files(
+        root.to_string_lossy().into_owned(),
+        vec!["360p".into(), "audio".into()],
+    )
+    .unwrap();
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "360p/index.m3u8",
+            "360p/stream.mp4",
+            "audio/index.m3u8",
+            "audio/stream.mp4"
+        ]
+    );
+    assert_eq!(files[1].bytes, video.files[1].bytes);
+
+    // The older layout is still there for a caller that asks for it
+    let both = hls_package_rendition(mp4.clone(), at("both"), 6, HlsTracks::Both, false, None)
+        .await
+        .unwrap();
+    assert!(!both.single_file);
+    assert_eq!(both.files[1].path, "init.mp4");
+
+    // Cancelled: an error, and nothing half written left behind
+    let cancel = MediaCancel::new();
+    cancel.cancel();
+    let r = hls_package_rendition(mp4, at("cancelled"), 6, HlsTracks::Video, true, Some(cancel)).await;
+    assert!(matches!(r, Err(AunError::Cancelled)), "{r:?}");
+    assert_eq!(std::fs::read_dir(root.join("cancelled")).unwrap().count(), 0);
+}

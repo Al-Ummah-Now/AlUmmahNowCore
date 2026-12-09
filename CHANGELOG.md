@@ -14,11 +14,13 @@ FFI; such changes are listed under **Breaking**.
   audio once instead of in every rung.
   - `aun_media::hls::package_rendition` with `PackageOptions { segment_seconds, tracks, single_file }`:
     `HlsTracks::Video` packages a rung's video alone, `HlsTracks::Audio` the audio alone (cut at the
-    first audio frame past each 6 s), `HlsTracks::Both` both (the older layout). With `single_file`
+    first audio frame past each 6 s; a tail under half a second joins the last segment),
+    `HlsTracks::Both` both (the older layout). With `single_file`
     the rendition is `index.m3u8` + one `stream.mp4`: the init at byte 0, then every segment, addressed
     by `EXT-X-BYTERANGE`, tiling the file to its last byte. A file that would pass
     `SINGLE_FILE_MAX_BYTES` (4 GiB, one R2 PUT) falls back to `init.mp4` + segment files;
-    `HlsPackage.single_file` says which was written.
+    `HlsPackage.single_file` says which was written. Rendition files left in the folder by an earlier
+    run are removed first, and everything written is removed again on an error or a cancel.
   - Constants `STREAM_FILE`, `SINGLE_FILE_MAX_BYTES`, `AUDIO_RENDITION` (`audio`) and
     `SHARED_AUDIO_BITRATE` (128 000), mirroring `apps/media/container/ladder.mjs`.
   - FFI: `hls_package_rendition(input_mp4, out_dir, segment_seconds, tracks, single_file, cancel)`

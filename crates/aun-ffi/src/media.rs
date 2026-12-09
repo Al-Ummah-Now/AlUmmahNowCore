@@ -730,7 +730,8 @@ pub struct HlsRendition {
 /// segment, addressed by `EXT-X-BYTERANGE`), falling back to `init.mp4` + `seg_00001.m4s`… for a file
 /// above [`hls_single_file_max_bytes`]. Package every rung with `HlsTracks::Video` into `<root>/<rung>`
 /// and the audio once with `HlsTracks::Audio` into `<root>/audio` ([`hls_audio_rendition`]), then
-/// declare the rungs and `audio` to `POST /api/videos/:id/renditions`. No re-encoding.
+/// declare the rungs and `audio` to `POST /api/videos/:id/renditions`. No re-encoding. Rendition
+/// files already in `out_dir` are replaced; on an error or a cancel none are left behind.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn hls_package_rendition(
     input_mp4: String,

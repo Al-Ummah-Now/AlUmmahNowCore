@@ -647,15 +647,44 @@ fn write_segment(
     Ok(written + m.len() as u64 + 8 + mdat_len)
 }
 
-/// Bytes [`write_segment`] writes for these runs, without writing them.
-fn segment_len(sequence: u32, runs: &[(&Track, &[Sample])], styp: bool) -> u64 {
-    let placeholder = vec![0i32; runs.len()];
-    let samples: u64 = runs
-        .iter()
-        .flat_map(|(_, s)| s.iter())
-        .map(|s| u64::from(s.size))
-        .sum();
-    (if styp { 24 } else { 0 }) + moof(sequence, runs, &placeholder).len() as u64 + 8 + samples
+/// Bytes [`write_segment`] writes for these runs, counted without building them: `styp` (24),
+/// `moof` (8) + `mfhd` (16), per track a `traf` (8) + `tfhd` (16) + `tfdt` v1 (20) + `trun` (20 + 16
+/// per sample), then the `mdat` header (8) and the samples.
+fn segment_len(runs: &[(&Track, &[Sample])], styp: bool) -> u64 {
+    let mut n = if styp { 24 } else { 0 } + 8 + 16 + 8;
+    for (_, samples) in runs {
+        n += 8 + 16 + 20 + 20 + 16 * samples.len() as u64;
+        n += samples.iter().map(|s| u64::from(s.size)).sum::<u64>();
+    }
+    n
+}
+
+/// Whether `name` is a file [`package_rendition`] writes. Left over from an earlier run (another
+/// layout, or more segments), it would be listed by [`renditions_files`] and uploaded with this one.
+fn is_rendition_file(name: &str) -> bool {
+    name == "index.m3u8"
+        || name == STREAM_FILE
+        || name == "init.mp4"
+        || (name.len() == 13
+            && name.starts_with("seg_")
+            && name.ends_with(".m4s")
+            && name.as_bytes()[4..9].iter().all(u8::is_ascii_digit))
+}
+
+/// Removes the rendition files in `dir` (others are left alone).
+fn clear_rendition(dir: &Path) -> Result<()> {
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && is_rendition_file(&entry.file_name().to_string_lossy()) {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Packages `input` (a progressive MP4) into `out_dir` as one fMP4 HLS rendition laid out as
@@ -663,10 +692,24 @@ fn segment_len(sequence: u32, runs: &[(&Track, &[Sample])], styp: bool) -> u64 {
 /// `seg_00001.m4s`…; always with its `index.m3u8`. Video segments are cut at the first keyframe at or
 /// past each multiple of `segment_seconds`, audio-only ones at the first audio frame past it, like
 /// FFmpeg's `hls_time` in the server's encode. Blocking; call it on a worker thread.
+///
+/// Rendition files already in `out_dir` (an earlier run) are removed first, and so is everything
+/// written when it fails or is cancelled; other files there are left alone.
 pub fn package_rendition(
     input: &Path,
     out_dir: &Path,
     opts: PackageOptions,
+    cancel: &CancellationToken,
+) -> Result<HlsPackage> {
+    package_within(input, out_dir, opts, SINGLE_FILE_MAX_BYTES, cancel)
+}
+
+/// [`package_rendition`] with the largest single file as a parameter (tests use a small one).
+fn package_within(
+    input: &Path,
+    out_dir: &Path,
+    opts: PackageOptions,
+    max_single_bytes: u64,
     cancel: &CancellationToken,
 ) -> Result<HlsPackage> {
     let segment_seconds = opts.segment_seconds;
@@ -700,8 +743,11 @@ pub fn package_rendition(
             let step = u64::from(segment_seconds) * ats;
             let mut starts = vec![0usize];
             let mut next = step;
+            // A tail under half a second joins the segment before it rather than being a segment of
+            // a few frames (mostly box headers, whose bitrate looks absurd over so short a time)
+            let tail = ats / 2;
             for (i, s) in audio.samples.iter().enumerate().skip(1) {
-                if s.dts >= next {
+                if s.dts >= next && audio.end().saturating_sub(s.dts) >= tail {
                     starts.push(i);
                     next = (s.dts / step + 1) * step;
                 }
@@ -788,22 +834,47 @@ pub fn package_rendition(
             )
         }
     };
-    fs::create_dir_all(out_dir)?;
-    let runs_of = |cut: &Cut| -> Vec<(&Track, &[Sample])> {
-        cut.runs
-            .iter()
-            .map(|(t, r)| (tracks[*t], &tracks[*t].samples[r.clone()]))
-            .collect()
-    };
     let init = init_segment(mvhd.whole, &tracks);
     // One file only while it surely fits in one PUT: its exact size is known before writing
     let single = opts.single_file && {
-        let total = cuts.iter().enumerate().fold(init.len() as u64, |n, (k, c)| {
-            n + segment_len(k as u32 + 1, &runs_of(c), false)
+        let total = cuts.iter().fold(init.len() as u64, |n, c| {
+            n + segment_len(&runs_of(&tracks, c), false)
         });
-        total <= SINGLE_FILE_MAX_BYTES
+        total <= max_single_bytes
     };
+    fs::create_dir_all(out_dir)?;
+    clear_rendition(out_dir)?;
+    let written = write_rendition(&mut file, out_dir, &init, &tracks, &cuts, single, cancel);
+    if written.is_err() {
+        // Never leave a partial stream.mp4 or some of the segments behind to be uploaded
+        let _ = clear_rendition(out_dir);
+    }
+    Ok(HlsPackage {
+        files: written?,
+        segment_seconds: cuts.iter().map(|c| c.seconds).collect(),
+        duration_ms,
+        single_file: single,
+    })
+}
 
+/// The tracks and samples of one segment.
+fn runs_of<'a>(tracks: &[&'a Track], cut: &Cut) -> Vec<(&'a Track, &'a [Sample])> {
+    cut.runs
+        .iter()
+        .map(|(t, r)| (tracks[*t], &tracks[*t].samples[r.clone()]))
+        .collect()
+}
+
+/// Writes the rendition's files and its `index.m3u8`; the files, playlist first.
+fn write_rendition(
+    file: &mut File,
+    out_dir: &Path,
+    init: &[u8],
+    tracks: &[&Track],
+    cuts: &[Cut],
+    single: bool,
+    cancel: &CancellationToken,
+) -> Result<Vec<PackagedFile>> {
     let target = cuts.iter().fold(0f64, |m, c| m.max(c.seconds)).ceil() as u64;
     let mut playlist = format!(
         "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{target}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n"
@@ -812,7 +883,7 @@ pub fn package_rendition(
     if single {
         let path = out_dir.join(STREAM_FILE);
         let mut out = BufWriter::new(File::create(&path)?);
-        out.write_all(&init)?;
+        out.write_all(init)?;
         playlist.push_str(&format!(
             "#EXT-X-MAP:URI=\"{STREAM_FILE}\",BYTERANGE=\"{}@0\"\n",
             init.len()
@@ -822,7 +893,7 @@ pub fn package_rendition(
             if cancel.is_cancelled() {
                 return Err(Error::Cancelled);
             }
-            let len = write_segment(&mut file, &mut out, k as u32 + 1, &runs_of(cut), false)?;
+            let len = write_segment(file, &mut out, k as u32 + 1, &runs_of(tracks, cut), false)?;
             playlist.push_str(&format!(
                 "#EXTINF:{:.6},\n#EXT-X-BYTERANGE:{len}@{at}\n{STREAM_FILE}\n",
                 cut.seconds
@@ -840,7 +911,7 @@ pub fn package_rendition(
             bytes,
         });
     } else {
-        write_file(out_dir, "init.mp4", &init, &mut files)?;
+        write_file(out_dir, "init.mp4", init, &mut files)?;
         playlist.push_str("#EXT-X-MAP:URI=\"init.mp4\"\n");
         for (k, cut) in cuts.iter().enumerate() {
             if cancel.is_cancelled() {
@@ -849,7 +920,7 @@ pub fn package_rendition(
             let name = format!("seg_{:05}.m4s", k + 1);
             let path = out_dir.join(&name);
             let mut out = BufWriter::new(File::create(&path)?);
-            write_segment(&mut file, &mut out, k as u32 + 1, &runs_of(cut), true)?;
+            write_segment(file, &mut out, k as u32 + 1, &runs_of(tracks, cut), true)?;
             out.flush()?;
             drop(out);
             files.push(PackagedFile {
@@ -863,12 +934,7 @@ pub fn package_rendition(
     let mut ordered = Vec::with_capacity(files.len() + 1);
     write_file(out_dir, "index.m3u8", playlist.as_bytes(), &mut ordered)?;
     ordered.extend(files);
-    Ok(HlsPackage {
-        files: ordered,
-        segment_seconds: cuts.iter().map(|c| c.seconds).collect(),
-        duration_ms,
-        single_file: single,
-    })
+    Ok(ordered)
 }
 
 /// Every file under `root/<rung>/` for the renditions upload (`<rung>/<file>`), each rung's
