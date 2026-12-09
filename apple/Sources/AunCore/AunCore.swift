@@ -20440,7 +20440,8 @@ public func hlsPackageMp4(inputMp4: String, outDir: String, segmentSeconds: UInt
  * segment, addressed by `EXT-X-BYTERANGE`), falling back to `init.mp4` + `seg_00001.m4s`… for a file
  * above [`hls_single_file_max_bytes`]. Package every rung with `HlsTracks::Video` into `<root>/<rung>`
  * and the audio once with `HlsTracks::Audio` into `<root>/audio` ([`hls_audio_rendition`]), then
- * declare the rungs and `audio` to `POST /api/videos/:id/renditions`. No re-encoding.
+ * declare the rungs and `audio` to `POST /api/videos/:id/renditions`. No re-encoding. Rendition
+ * files already in `out_dir` are replaced; on an error or a cancel none are left behind.
  */
 public func hlsPackageRendition(inputMp4: String, outDir: String, segmentSeconds: UInt32, tracks: HlsTracks, singleFile: Bool, cancel: MediaCancel?)async throws  -> HlsRendition  {
     return
@@ -21034,7 +21035,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_hls_package_mp4() != 25186) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_hls_package_rendition() != 16385) {
+    if (uniffi_aun_core_checksum_func_hls_package_rendition() != 65250) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_hls_shared_audio_bitrate() != 29594) {
