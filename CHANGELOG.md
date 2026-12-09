@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.18] - 2026-12-09
+
 ### Added
 
 - D11 pre-encode in the server's own HLS layout, so a pre-encoded upload is stored like a server
