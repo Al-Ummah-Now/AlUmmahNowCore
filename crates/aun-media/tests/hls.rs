@@ -7,7 +7,10 @@ use std::path::Path;
 use std::process::Command;
 
 use aun_media::CancellationToken;
-use aun_media::hls::{GOP_SECONDS, SEGMENT_SECONDS, encode_fps, ladder, package_mp4, renditions_files};
+use aun_media::hls::{
+    AUDIO_RENDITION, GOP_SECONDS, HlsTracks, PackageOptions, SEGMENT_SECONDS, STREAM_FILE, encode_fps,
+    ladder, package_mp4, package_rendition, renditions_files,
+};
 use serde_json::Value;
 
 const SERVER: &str = include_str!("fixtures/hls/server_ladder.json");
@@ -180,4 +183,107 @@ fn packaged_rungs_decode_end_to_end_like_the_server_checks() {
     )
     .unwrap();
     assert_eq!(files.len(), rungs.len() * 5);
+}
+
+fn probe_streams(playlist: &Path) -> Vec<Value> {
+    let probe = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_streams",
+            "-show_format",
+        ])
+        .arg(playlist)
+        .output()
+        .unwrap();
+    let info: Value = serde_json::from_slice(&probe.stdout).unwrap();
+    info["streams"].as_array().unwrap().clone()
+}
+
+/// The server's own layout (AlUmmahNow `ffmpegArgs`, -hls_flags single_file + one shared audio
+/// rendition): video-only rungs, each one byte-range stream.mp4, and the audio packaged once. Every
+/// rendition must decode end to end and its byte ranges tile the file, as `prebuilt.mjs` checks.
+#[test]
+fn single_file_rungs_and_one_shared_audio_rendition_decode_like_the_server_checks() {
+    if !have_ffmpeg() {
+        eprintln!("skipped: ffmpeg not installed");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("hls");
+    let rungs = ladder(1280, 720, 0).unwrap();
+    let mut top = None;
+    for rung in &rungs {
+        let mp4 = encode_rung(dir.path(), rung.width, rung.height, 15);
+        let pkg = package_rendition(
+            &mp4,
+            &root.join(&rung.name),
+            PackageOptions {
+                segment_seconds: rung.segment_seconds,
+                tracks: HlsTracks::Video,
+                single_file: true,
+            },
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert!(pkg.single_file);
+        assert_eq!(
+            pkg.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            ["index.m3u8", STREAM_FILE]
+        );
+        top = Some(mp4);
+    }
+    // The audio once, from one rung's encode
+    let audio = package_rendition(
+        &top.unwrap(),
+        &root.join(AUDIO_RENDITION),
+        PackageOptions {
+            segment_seconds: SEGMENT_SECONDS,
+            tracks: HlsTracks::Audio,
+            single_file: true,
+        },
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert!(audio.single_file);
+    for name in rungs.iter().map(|r| r.name.as_str()).chain([AUDIO_RENDITION]) {
+        let playlist = root.join(name).join("index.m3u8");
+        ffmpeg(&["-xerror", "-i", playlist.to_str().unwrap(), "-f", "null", "-"]);
+        let text = std::fs::read_to_string(&playlist).unwrap();
+        let size = std::fs::metadata(root.join(name).join(STREAM_FILE))
+            .unwrap()
+            .len();
+        // init at 0, segments back to back, ending at the file's last byte
+        let mut at = 0u64;
+        for range in text.lines().filter_map(|l| {
+            l.strip_prefix("#EXT-X-BYTERANGE:").or_else(|| {
+                l.strip_prefix("#EXT-X-MAP:URI=\"stream.mp4\",BYTERANGE=\"")
+                    .map(|r| r.trim_end_matches('"'))
+            })
+        }) {
+            let (len, off) = range.split_once('@').unwrap();
+            assert_eq!(off.parse::<u64>().unwrap(), at, "{name}");
+            at += len.parse::<u64>().unwrap();
+        }
+        assert_eq!(at, size, "{name}");
+        let streams = probe_streams(&playlist);
+        let kinds: Vec<&str> = streams
+            .iter()
+            .map(|s| s["codec_type"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            kinds,
+            [if name == AUDIO_RENDITION { "audio" } else { "video" }],
+            "{name}"
+        );
+    }
+    let names: Vec<String> = rungs
+        .iter()
+        .map(|r| r.name.clone())
+        .chain([AUDIO_RENDITION.to_owned()])
+        .collect();
+    let files = renditions_files(&root, &names).unwrap();
+    assert_eq!(files.len(), names.len() * 2, "two objects per rendition");
 }

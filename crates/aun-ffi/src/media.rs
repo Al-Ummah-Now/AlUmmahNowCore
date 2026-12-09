@@ -704,8 +704,89 @@ pub async fn hls_package_mp4(
     })
 }
 
+/// Which tracks one packaged rendition carries (see [`hls_package_rendition`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HlsTracks {
+    /// Video and audio muxed in every segment (the older layout, as [`hls_package_mp4`]).
+    Both,
+    /// The video alone: a rung beside the shared audio rendition.
+    Video,
+    /// The audio alone: the shared audio rendition, packaged once into `<root>/audio`.
+    Audio,
+}
+
+/// One packaged rendition: its files (playlist first), segment lengths, length, and whether it is
+/// one byte-range `stream.mp4` (else `init.mp4` + segment files, for a file above one R2 PUT).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HlsRendition {
+    pub files: Vec<StagedFile>,
+    pub segment_seconds: Vec<f64>,
+    pub duration_ms: u64,
+    pub single_file: bool,
+}
+
+/// Packages one progressive MP4 into one fMP4 HLS rendition in `out_dir`, as the server's own encode
+/// lays it out when `single_file` is set: `index.m3u8` + `stream.mp4` (the init at byte 0, then every
+/// segment, addressed by `EXT-X-BYTERANGE`), falling back to `init.mp4` + `seg_00001.m4s`… for a file
+/// above [`hls_single_file_max_bytes`]. Package every rung with `HlsTracks::Video` into `<root>/<rung>`
+/// and the audio once with `HlsTracks::Audio` into `<root>/audio` ([`hls_audio_rendition`]), then
+/// declare the rungs and `audio` to `POST /api/videos/:id/renditions`. No re-encoding.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn hls_package_rendition(
+    input_mp4: String,
+    out_dir: String,
+    segment_seconds: u32,
+    tracks: HlsTracks,
+    single_file: bool,
+    cancel: Option<Arc<MediaCancel>>,
+) -> Result<HlsRendition, AunError> {
+    let t = token(cancel);
+    let tracks = match tracks {
+        HlsTracks::Both => aun_media::hls::HlsTracks::Both,
+        HlsTracks::Video => aun_media::hls::HlsTracks::Video,
+        HlsTracks::Audio => aun_media::hls::HlsTracks::Audio,
+    };
+    let pkg = blocking(move || {
+        aun_media::hls::package_rendition(
+            &PathBuf::from(input_mp4),
+            &PathBuf::from(out_dir),
+            aun_media::hls::PackageOptions {
+                segment_seconds,
+                tracks,
+                single_file,
+            },
+            &t,
+        )
+    })
+    .await?;
+    Ok(HlsRendition {
+        files: staged(pkg.files),
+        segment_seconds: pkg.segment_seconds,
+        duration_ms: pkg.duration_ms,
+        single_file: pkg.single_file,
+    })
+}
+
+/// The shared audio rendition's folder and name in the upload: `audio`.
+#[uniffi::export]
+pub fn hls_audio_rendition() -> String {
+    aun_media::hls::AUDIO_RENDITION.to_owned()
+}
+
+/// The shared audio's AAC stereo bitrate (bits/s) the server encodes: 128 000.
+#[uniffi::export]
+pub fn hls_shared_audio_bitrate() -> u32 {
+    aun_media::hls::SHARED_AUDIO_BITRATE
+}
+
+/// The largest single-file rendition (`stream.mp4`) the server takes: one R2 PUT, 4 GiB.
+#[uniffi::export]
+pub fn hls_single_file_max_bytes() -> u64 {
+    aun_media::hls::SINGLE_FILE_MAX_BYTES
+}
+
 /// The `files` list for `POST /api/videos/:id/renditions`: every file under `root_dir/<rung>/`
-/// as `<rung>/<file>`, each rung's playlist first.
+/// as `<rung>/<file>`, each rung's playlist first. `rungs` may include the shared audio rendition.
 #[uniffi::export]
 pub fn renditions_files(root_dir: String, rungs: Vec<String>) -> Result<Vec<StagedFile>, AunError> {
     Ok(staged(aun_media::hls::renditions_files(

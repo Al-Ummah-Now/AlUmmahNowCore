@@ -9,6 +9,15 @@ use serde::{Deserialize, Serialize};
 pub const SEGMENT_SECONDS: u32 = 6;
 /// Keyframe interval every rung is encoded with.
 pub const GOP_SECONDS: u32 = 2;
+/// The one byte-range file of a single-file rendition (`-hls_flags single_file` on the server).
+pub const STREAM_FILE: &str = "stream.mp4";
+/// A single-file rendition goes to R2 in one PUT (at most 5 GiB): it is used only up to this size
+/// (AlUmmahNow `ladder.mjs` `SINGLE_FILE_MAX_BYTES`, `PREBUILT_LIMITS.maxSingleFileBytes`).
+pub const SINGLE_FILE_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// The audio rendition every video-only rung shares (`#EXT-X-MEDIA TYPE=AUDIO`): `audio/index.m3u8`.
+pub const AUDIO_RENDITION: &str = "audio";
+/// The shared audio: AAC stereo at this bitrate, encoded once for every rung.
+pub const SHARED_AUDIO_BITRATE: u32 = 128_000;
 /// Sources above [`FPS_CAP_ABOVE`] are encoded at this rate.
 pub const MAX_FPS: f64 = 30.0;
 pub const FPS_CAP_ABOVE: f64 = 31.0;

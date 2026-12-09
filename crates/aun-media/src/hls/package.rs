@@ -3,6 +3,11 @@
 //! the first video keyframe at or past each multiple of `segment_seconds`, like FFmpeg's `hls_time`,
 //! so the layout matches the server's encode. Input is bounds-checked; only the first video and the
 //! first audio track are kept.
+//!
+//! The server's own layout ([`package_rendition`]): each rung video only, one byte-range
+//! `stream.mp4`, plus the audio packaged once into the shared [`super::AUDIO_RENDITION`]. Two objects
+//! per rendition instead of one per segment. [`package_mp4`] keeps the older init + segment files
+//! with the audio in every rung.
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
@@ -11,6 +16,8 @@ use std::path::Path;
 use aun_common::{Error, Result};
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
+
+use super::ladder::{SINGLE_FILE_MAX_BYTES, STREAM_FILE};
 
 /// Largest `moov` read into memory.
 const MAX_MOOV_BYTES: u64 = 256 * 1024 * 1024;
@@ -29,11 +36,14 @@ pub struct PackagedFile {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HlsPackage {
-    /// `index.m3u8`, `init.mp4` and every segment, in that order.
+    /// `index.m3u8`, then `stream.mp4` (single file) or `init.mp4` and every segment, in that order.
     pub files: Vec<PackagedFile>,
     /// Segment lengths in seconds, as written to the playlist.
     pub segment_seconds: Vec<f64>,
     pub duration_ms: u64,
+    /// Whether the rendition is one byte-range [`STREAM_FILE`] (else init + segment files).
+    #[serde(default)]
+    pub single_file: bool,
 }
 
 fn invalid(msg: impl Into<String>) -> Error {
@@ -548,14 +558,118 @@ fn write_file(dir: &Path, name: &str, bytes: &[u8], files: &mut Vec<PackagedFile
     Ok(())
 }
 
+/// Which tracks of the input one packaged rendition carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HlsTracks {
+    /// Video and its audio muxed in every segment (the older pre-encode layout).
+    Both,
+    /// The video alone: a rung beside the shared audio rendition.
+    Video,
+    /// The audio alone: the shared audio rendition (`audio/`), cut every `segment_seconds` of audio.
+    Audio,
+}
+
+/// How [`package_rendition`] lays out one rendition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PackageOptions {
+    pub segment_seconds: u32,
+    pub tracks: HlsTracks,
+    /// One byte-range file ([`STREAM_FILE`]: the init at byte 0, then every segment, addressed by
+    /// `EXT-X-BYTERANGE`), as the server's own encode writes, while it fits in
+    /// [`SINGLE_FILE_MAX_BYTES`] (one R2 PUT); larger, `init.mp4` + `seg_00001.m4s`… are written.
+    pub single_file: bool,
+}
+
 /// Packages `input` (a progressive MP4) into `out_dir` as fMP4 HLS: `init.mp4`, `seg_00001.m4s`…
-/// and `index.m3u8`. Blocking; call it on a worker thread.
+/// and `index.m3u8`, video and audio muxed. Blocking; call it on a worker thread.
 pub fn package_mp4(
     input: &Path,
     out_dir: &Path,
     segment_seconds: u32,
     cancel: &CancellationToken,
 ) -> Result<HlsPackage> {
+    package_rendition(
+        input,
+        out_dir,
+        PackageOptions {
+            segment_seconds,
+            tracks: HlsTracks::Both,
+            single_file: false,
+        },
+        cancel,
+    )
+}
+
+/// One segment: the runs of samples (track index into the packaged tracks, sample range) and its
+/// length in seconds.
+struct Cut {
+    runs: Vec<(usize, std::ops::Range<usize>)>,
+    seconds: f64,
+}
+
+/// The `moof` + `mdat` of one segment (with a leading `styp` when it is a file of its own).
+fn write_segment(
+    input: &mut File,
+    out: &mut impl Write,
+    sequence: u32,
+    runs: &[(&Track, &[Sample])],
+    styp: bool,
+) -> Result<u64> {
+    let placeholder = vec![0i32; runs.len()];
+    let moof_len = moof(sequence, runs, &placeholder).len();
+    let mut offsets = Vec::with_capacity(runs.len());
+    let mut at = moof_len as u64 + 8;
+    let mut mdat_len = 0u64;
+    for (_, samples) in runs {
+        offsets.push(i32::try_from(at).map_err(|_| invalid("segment too large"))?);
+        let bytes: u64 = samples.iter().map(|s| u64::from(s.size)).sum();
+        at += bytes;
+        mdat_len += bytes;
+    }
+    let mut written = 0u64;
+    if styp {
+        let mut body = b"msdh".to_vec();
+        body.extend_from_slice(&0u32.to_be_bytes());
+        body.extend_from_slice(b"msdhmsix");
+        let b = bx(b"styp", &body);
+        out.write_all(&b)?;
+        written += b.len() as u64;
+    }
+    let m = moof(sequence, runs, &offsets);
+    out.write_all(&m)?;
+    let mdat_size = u32::try_from(mdat_len + 8).map_err(|_| invalid("segment too large"))?;
+    out.write_all(&mdat_size.to_be_bytes())?;
+    out.write_all(b"mdat")?;
+    for (_, samples) in runs {
+        copy_samples(input, samples, out)?;
+    }
+    Ok(written + m.len() as u64 + 8 + mdat_len)
+}
+
+/// Bytes [`write_segment`] writes for these runs, without writing them.
+fn segment_len(sequence: u32, runs: &[(&Track, &[Sample])], styp: bool) -> u64 {
+    let placeholder = vec![0i32; runs.len()];
+    let samples: u64 = runs
+        .iter()
+        .flat_map(|(_, s)| s.iter())
+        .map(|s| u64::from(s.size))
+        .sum();
+    (if styp { 24 } else { 0 }) + moof(sequence, runs, &placeholder).len() as u64 + 8 + samples
+}
+
+/// Packages `input` (a progressive MP4) into `out_dir` as one fMP4 HLS rendition laid out as
+/// `opts` says: the tracks it carries, and a single byte-range [`STREAM_FILE`] or `init.mp4` +
+/// `seg_00001.m4s`…; always with its `index.m3u8`. Video segments are cut at the first keyframe at or
+/// past each multiple of `segment_seconds`, audio-only ones at the first audio frame past it, like
+/// FFmpeg's `hls_time` in the server's encode. Blocking; call it on a worker thread.
+pub fn package_rendition(
+    input: &Path,
+    out_dir: &Path,
+    opts: PackageOptions,
+    cancel: &CancellationToken,
+) -> Result<HlsPackage> {
+    let segment_seconds = opts.segment_seconds;
     if segment_seconds == 0 {
         return Err(Error::invalid_input("segment length must be positive".to_owned()));
     }
@@ -579,108 +693,171 @@ pub fn package_mp4(
             }
         }
     }
-    let video = video.ok_or_else(|| invalid("no video track"))?;
-    if !video.samples[0].sync {
-        return Err(invalid("the video does not start on a keyframe"));
-    }
-    fs::create_dir_all(out_dir)?;
-
-    // Cut points: indices of the video samples that start each segment
-    let vts = u64::from(video.timescale);
-    let step = u64::from(segment_seconds) * vts;
-    let pts0 = video
-        .samples
-        .iter()
-        .map(|s| s.dts as i64 + s.cts)
-        .min()
-        .unwrap_or(0);
-    let mut cuts = vec![0usize];
-    let mut next = step;
-    for (i, s) in video.samples.iter().enumerate().skip(1) {
-        let pts = (s.dts as i64 + s.cts - pts0).max(0) as u64;
-        if s.sync && pts >= next {
-            cuts.push(i);
-            next = (pts / step + 1) * step;
-        }
-    }
-
-    let tracks: Vec<&Track> = std::iter::once(&video).chain(audio.as_ref()).collect();
-    let mut files = Vec::new();
-    write_file(
-        out_dir,
-        "init.mp4",
-        &init_segment(mvhd.whole, &tracks),
-        &mut files,
-    )?;
-
-    let mut segment_seconds_out = Vec::with_capacity(cuts.len());
-    let mut audio_from = 0usize;
-    for (k, &start) in cuts.iter().enumerate() {
-        if cancel.is_cancelled() {
-            return Err(Error::Cancelled);
-        }
-        let end = cuts.get(k + 1).copied().unwrap_or(video.samples.len());
-        let v = &video.samples[start..end];
-        let seg_start_dts = v[0].dts;
-        let seg_end_dts = video.samples.get(end).map_or(video.end(), |s| s.dts);
-        let mut runs: Vec<(&Track, &[Sample])> = vec![(&video, v)];
-        if let Some(a) = &audio {
-            // Audio up to the next cut's time (the rest for the last segment)
-            let audio_to = if end == video.samples.len() {
-                a.samples.len()
-            } else {
-                let limit = u128::from(seg_end_dts) * u128::from(a.timescale);
-                audio_from
-                    + a.samples[audio_from..]
-                        .iter()
-                        .take_while(|s| u128::from(s.dts) * u128::from(vts) < limit)
-                        .count()
-            };
-            if audio_to > audio_from {
-                runs.push((a, &a.samples[audio_from..audio_to]));
+    let (tracks, cuts, duration_ms): (Vec<&Track>, Vec<Cut>, u64) = match opts.tracks {
+        HlsTracks::Audio => {
+            let audio = audio.as_ref().ok_or_else(|| invalid("no audio track"))?;
+            let ats = u64::from(audio.timescale);
+            let step = u64::from(segment_seconds) * ats;
+            let mut starts = vec![0usize];
+            let mut next = step;
+            for (i, s) in audio.samples.iter().enumerate().skip(1) {
+                if s.dts >= next {
+                    starts.push(i);
+                    next = (s.dts / step + 1) * step;
+                }
             }
-            audio_from = audio_to;
+            let cuts = starts
+                .iter()
+                .enumerate()
+                .map(|(k, &start)| {
+                    let end = starts.get(k + 1).copied().unwrap_or(audio.samples.len());
+                    let end_dts = audio.samples.get(end).map_or(audio.end(), |s| s.dts);
+                    Cut {
+                        runs: vec![(0, start..end)],
+                        seconds: (end_dts - audio.samples[start].dts) as f64 / ats as f64,
+                    }
+                })
+                .collect();
+            (
+                vec![audio],
+                cuts,
+                crate::isobmff::units_to_ms(audio.end(), audio.timescale),
+            )
         }
-        let placeholder = vec![0i32; runs.len()];
-        let moof_len = moof(k as u32 + 1, &runs, &placeholder).len();
-        let mut offsets = Vec::with_capacity(runs.len());
-        let mut at = moof_len as u64 + 8;
-        let mut mdat_len = 0u64;
-        for (_, samples) in &runs {
-            offsets.push(i32::try_from(at).map_err(|_| invalid("segment too large"))?);
-            let bytes: u64 = samples.iter().map(|s| u64::from(s.size)).sum();
-            at += bytes;
-            mdat_len += bytes;
+        HlsTracks::Both | HlsTracks::Video => {
+            let video = video.as_ref().ok_or_else(|| invalid("no video track"))?;
+            if !video.samples[0].sync {
+                return Err(invalid("the video does not start on a keyframe"));
+            }
+            let audio = if opts.tracks == HlsTracks::Both {
+                audio.as_ref()
+            } else {
+                None
+            };
+            // Cut points: indices of the video samples that start each segment
+            let vts = u64::from(video.timescale);
+            let step = u64::from(segment_seconds) * vts;
+            let pts0 = video
+                .samples
+                .iter()
+                .map(|s| s.dts as i64 + s.cts)
+                .min()
+                .unwrap_or(0);
+            let mut starts = vec![0usize];
+            let mut next = step;
+            for (i, s) in video.samples.iter().enumerate().skip(1) {
+                let pts = (s.dts as i64 + s.cts - pts0).max(0) as u64;
+                if s.sync && pts >= next {
+                    starts.push(i);
+                    next = (pts / step + 1) * step;
+                }
+            }
+            let mut cuts = Vec::with_capacity(starts.len());
+            let mut audio_from = 0usize;
+            for (k, &start) in starts.iter().enumerate() {
+                let end = starts.get(k + 1).copied().unwrap_or(video.samples.len());
+                let seg_end_dts = video.samples.get(end).map_or(video.end(), |s| s.dts);
+                let mut runs = vec![(0usize, start..end)];
+                if let Some(a) = audio {
+                    // Audio up to the next cut's time (the rest for the last segment)
+                    let audio_to = if end == video.samples.len() {
+                        a.samples.len()
+                    } else {
+                        let limit = u128::from(seg_end_dts) * u128::from(a.timescale);
+                        audio_from
+                            + a.samples[audio_from..]
+                                .iter()
+                                .take_while(|s| u128::from(s.dts) * u128::from(vts) < limit)
+                                .count()
+                    };
+                    if audio_to > audio_from {
+                        runs.push((1, audio_from..audio_to));
+                    }
+                    audio_from = audio_to;
+                }
+                cuts.push(Cut {
+                    runs,
+                    seconds: (seg_end_dts - video.samples[start].dts) as f64 / vts as f64,
+                });
+            }
+            let tracks: Vec<&Track> = std::iter::once(video).chain(audio).collect();
+            (
+                tracks,
+                cuts,
+                crate::isobmff::units_to_ms(video.end(), video.timescale),
+            )
         }
-        let name = format!("seg_{:05}.m4s", k + 1);
-        let path = out_dir.join(&name);
+    };
+    fs::create_dir_all(out_dir)?;
+    let runs_of = |cut: &Cut| -> Vec<(&Track, &[Sample])> {
+        cut.runs
+            .iter()
+            .map(|(t, r)| (tracks[*t], &tracks[*t].samples[r.clone()]))
+            .collect()
+    };
+    let init = init_segment(mvhd.whole, &tracks);
+    // One file only while it surely fits in one PUT: its exact size is known before writing
+    let single = opts.single_file && {
+        let total = cuts.iter().enumerate().fold(init.len() as u64, |n, (k, c)| {
+            n + segment_len(k as u32 + 1, &runs_of(c), false)
+        });
+        total <= SINGLE_FILE_MAX_BYTES
+    };
+
+    let target = cuts.iter().fold(0f64, |m, c| m.max(c.seconds)).ceil() as u64;
+    let mut playlist = format!(
+        "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{target}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n"
+    );
+    let mut files = Vec::new();
+    if single {
+        let path = out_dir.join(STREAM_FILE);
         let mut out = BufWriter::new(File::create(&path)?);
-        let mut styp = b"msdh".to_vec();
-        styp.extend_from_slice(&0u32.to_be_bytes());
-        styp.extend_from_slice(b"msdhmsix");
-        out.write_all(&bx(b"styp", &styp))?;
-        out.write_all(&moof(k as u32 + 1, &runs, &offsets))?;
-        let mdat_size = u32::try_from(mdat_len + 8).map_err(|_| invalid("segment too large"))?;
-        out.write_all(&mdat_size.to_be_bytes())?;
-        out.write_all(b"mdat")?;
-        for (_, samples) in &runs {
-            copy_samples(&mut file, samples, &mut out)?;
+        out.write_all(&init)?;
+        playlist.push_str(&format!(
+            "#EXT-X-MAP:URI=\"{STREAM_FILE}\",BYTERANGE=\"{}@0\"\n",
+            init.len()
+        ));
+        let mut at = init.len() as u64;
+        for (k, cut) in cuts.iter().enumerate() {
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            let len = write_segment(&mut file, &mut out, k as u32 + 1, &runs_of(cut), false)?;
+            playlist.push_str(&format!(
+                "#EXTINF:{:.6},\n#EXT-X-BYTERANGE:{len}@{at}\n{STREAM_FILE}\n",
+                cut.seconds
+            ));
+            at += len;
         }
         out.flush()?;
         drop(out);
+        let bytes = fs::metadata(&path)?.len();
+        if bytes != at {
+            return Err(invalid("single file size differs from its byte ranges"));
+        }
         files.push(PackagedFile {
-            path: name,
-            bytes: fs::metadata(&path)?.len(),
+            path: STREAM_FILE.to_owned(),
+            bytes,
         });
-        segment_seconds_out.push((seg_end_dts - seg_start_dts) as f64 / vts as f64);
-    }
-
-    let target = segment_seconds_out.iter().fold(0f64, |m, s| m.max(*s)).ceil() as u64;
-    let mut playlist = format!(
-        "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{target}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"init.mp4\"\n"
-    );
-    for (i, s) in segment_seconds_out.iter().enumerate() {
-        playlist.push_str(&format!("#EXTINF:{s:.6},\nseg_{:05}.m4s\n", i + 1));
+    } else {
+        write_file(out_dir, "init.mp4", &init, &mut files)?;
+        playlist.push_str("#EXT-X-MAP:URI=\"init.mp4\"\n");
+        for (k, cut) in cuts.iter().enumerate() {
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            let name = format!("seg_{:05}.m4s", k + 1);
+            let path = out_dir.join(&name);
+            let mut out = BufWriter::new(File::create(&path)?);
+            write_segment(&mut file, &mut out, k as u32 + 1, &runs_of(cut), true)?;
+            out.flush()?;
+            drop(out);
+            files.push(PackagedFile {
+                path: name.clone(),
+                bytes: fs::metadata(&path)?.len(),
+            });
+            playlist.push_str(&format!("#EXTINF:{:.6},\n{name}\n", cut.seconds));
+        }
     }
     playlist.push_str("#EXT-X-ENDLIST\n");
     let mut ordered = Vec::with_capacity(files.len() + 1);
@@ -688,8 +865,9 @@ pub fn package_mp4(
     ordered.extend(files);
     Ok(HlsPackage {
         files: ordered,
-        segment_seconds: segment_seconds_out,
-        duration_ms: crate::isobmff::units_to_ms(video.end(), video.timescale),
+        segment_seconds: cuts.iter().map(|c| c.seconds).collect(),
+        duration_ms,
+        single_file: single,
     })
 }
 
