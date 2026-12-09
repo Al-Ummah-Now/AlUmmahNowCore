@@ -447,6 +447,70 @@ fn cancel_stops_between_segments() {
         package_mp4(&input, &dir.path().join("o"), 6, &cancel),
         Err(Error::Cancelled)
     ));
+    // Nothing half written is left to be uploaded: not the init, not a partial stream.mp4
+    for single_file in [false, true] {
+        let out = dir.path().join(format!("o-{single_file}"));
+        let err = package_rendition(
+            &input,
+            &out,
+            PackageOptions {
+                segment_seconds: 6,
+                tracks: HlsTracks::Video,
+                single_file,
+            },
+            &cancel,
+        );
+        assert!(matches!(err, Err(Error::Cancelled)));
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 0, "{single_file}");
+    }
+}
+
+#[test]
+fn stale_rendition_files_in_the_folder_are_replaced_and_others_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = Synth {
+        frames: 300,
+        gop: 60,
+        audio: false,
+        co64: false,
+    }
+    .build(dir.path());
+    let out = dir.path().join("360p");
+    fs::create_dir_all(&out).unwrap();
+    // An earlier run in the segment layout, with more segments than this one writes
+    for name in ["init.mp4", "seg_00001.m4s", "seg_00009.m4s", "index.m3u8"] {
+        fs::write(out.join(name), b"old").unwrap();
+    }
+    fs::write(out.join("notes.txt"), b"mine").unwrap();
+    let pkg = package_rendition(
+        &input,
+        &out,
+        PackageOptions {
+            segment_seconds: 6,
+            tracks: HlsTracks::Video,
+            single_file: true,
+        },
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert!(pkg.single_file);
+    let mut left: Vec<String> = fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["index.m3u8", "notes.txt", "stream.mp4"]);
+    let listed = renditions_files(dir.path(), &["360p".into()]).unwrap();
+    assert!(
+        listed
+            .iter()
+            .all(|f| !f.path.ends_with(".m4s") && !f.path.ends_with("init.mp4"))
+    );
+    assert!(
+        is_rendition_file("seg_12345.m4s")
+            && !is_rendition_file("seg_1234a.m4s")
+            && !is_rendition_file("seg_é123.m4s")
+    );
 }
 
 #[test]
@@ -668,6 +732,79 @@ fn segment_len_is_what_write_segment_writes() {
         let mut out = Vec::new();
         let written = write_segment(&mut file, &mut out, 3, &runs, styp).unwrap();
         assert_eq!(written, out.len() as u64);
-        assert_eq!(segment_len(3, &runs, styp), written);
+        assert_eq!(segment_len(&runs, styp), written);
     }
+}
+
+#[test]
+fn above_the_single_file_limit_it_falls_back_to_segment_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = Synth {
+        frames: 600,
+        gop: 60,
+        audio: true,
+        co64: false,
+    }
+    .build(dir.path());
+    let opts = PackageOptions {
+        segment_seconds: 6,
+        tracks: HlsTracks::Video,
+        single_file: true,
+    };
+    let cancel = CancellationToken::new();
+    // The exact size fits; a byte less does not
+    let fits = package_within(&input, &dir.path().join("a"), opts, u64::MAX, &cancel).unwrap();
+    assert!(fits.single_file);
+    let size = fits.files[1].bytes;
+    assert!(
+        package_within(&input, &dir.path().join("b"), opts, size, &cancel)
+            .unwrap()
+            .single_file
+    );
+    let pkg = package_within(&input, &dir.path().join("c"), opts, size - 1, &cancel).unwrap();
+    assert!(!pkg.single_file);
+    let names: Vec<&str> = pkg.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "index.m3u8",
+            "init.mp4",
+            "seg_00001.m4s",
+            "seg_00002.m4s",
+            "seg_00003.m4s",
+            "seg_00004.m4s"
+        ]
+    );
+    assert_eq!(pkg.segment_seconds, fits.segment_seconds);
+    let playlist = fs::read_to_string(dir.path().join("c/index.m3u8")).unwrap();
+    assert!(!playlist.contains("BYTERANGE"));
+}
+
+#[test]
+fn an_audio_tail_under_half_a_second_joins_the_last_segment() {
+    // 546 frames: 18.2 s of video, 853 audio frames (18.197 s); the frame at 18.005 s leaves 0.19 s
+    let synth = Synth {
+        frames: 546,
+        gop: 60,
+        audio: true,
+        co64: false,
+    };
+    let (_d, pkg) = package_with(&synth, HlsTracks::Audio, true);
+    assert_eq!(pkg.segment_seconds.len(), 3, "{:?}", pkg.segment_seconds);
+    let last = pkg.segment_seconds[2];
+    assert!(last > 6.0 && last < 6.5, "{last}");
+    let total: f64 = pkg.segment_seconds.iter().sum();
+    assert!((total - f64::from(audio_frames(546) * 1024) / 48_000.0).abs() < 1e-6);
+    // Half a second or more is still a segment of its own (the 20 s case ends in 1.99 s)
+    let (_d, pkg) = package_with(
+        &Synth {
+            frames: 600,
+            gop: 60,
+            audio: true,
+            co64: false,
+        },
+        HlsTracks::Audio,
+        true,
+    );
+    assert_eq!(pkg.segment_seconds.len(), 4);
 }
