@@ -540,7 +540,8 @@ fn single_file_video_rung_tiles_one_file_with_byte_ranges() {
     assert_eq!(segs.len(), 4);
     // The init and every fragment hold the video alone, every sample once, in order
     let init = &bytes[..init_len as usize];
-    let moov = children(need(&children(init).unwrap(), b"moov").unwrap().payload).unwrap();
+    let top = children(init).unwrap();
+    let moov = children(need(&top, b"moov").unwrap().payload).unwrap();
     assert_eq!(moov.iter().filter(|b| &b.kind == b"trak").count(), 1);
     let mut next_v = 0u32;
     for (k, (off, len)) in segs.iter().enumerate() {
