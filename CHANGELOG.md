@@ -7,6 +7,31 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- D11 pre-encode in the server's own HLS layout, so a pre-encoded upload is stored like a server
+  encode (AlUmmahNow `f877e2aa6`): two objects per rendition instead of one per 6 s segment, and the
+  audio once instead of in every rung.
+  - `aun_media::hls::package_rendition` with `PackageOptions { segment_seconds, tracks, single_file }`:
+    `HlsTracks::Video` packages a rung's video alone, `HlsTracks::Audio` the audio alone (cut at the
+    first audio frame past each 6 s), `HlsTracks::Both` both (the older layout). With `single_file`
+    the rendition is `index.m3u8` + one `stream.mp4`: the init at byte 0, then every segment, addressed
+    by `EXT-X-BYTERANGE`, tiling the file to its last byte. A file that would pass
+    `SINGLE_FILE_MAX_BYTES` (4 GiB, one R2 PUT) falls back to `init.mp4` + segment files;
+    `HlsPackage.single_file` says which was written.
+  - Constants `STREAM_FILE`, `SINGLE_FILE_MAX_BYTES`, `AUDIO_RENDITION` (`audio`) and
+    `SHARED_AUDIO_BITRATE` (128 000), mirroring `apps/media/container/ladder.mjs`.
+  - FFI: `hls_package_rendition(input_mp4, out_dir, segment_seconds, tracks, single_file, cancel)`
+    returning `HlsRendition`, the `HlsTracks` enum, `hls_audio_rendition`, `hls_shared_audio_bitrate`
+    and `hls_single_file_max_bytes`. `renditions_files` lists the `audio` folder like a rung.
+  - Upload: declare the rungs plus `audio`; a `stream.mp4` above the staging answer's `maxFileBytes`
+    goes up in parts of `partBytes` (`PUT …/files/<rung>/stream.mp4?part=1` …).
+
+### Unchanged
+
+- `hls_package_mp4` / `package_mp4` keep writing `init.mp4` + `seg_00001.m4s`… with the audio muxed
+  into every rung; the server keeps taking that layout.
+
 ## [0.4.0-rc.17] - 2026-12-08
 
 ### Added

@@ -202,8 +202,13 @@ type SegmentTrack = (u32, u64, Vec<RunSample>, Vec<u8>);
 
 /// What a segment holds, read back, and its sequence number.
 fn read_segment(bytes: &[u8]) -> (Vec<SegmentTrack>, u32) {
+    assert_eq!(&children(bytes).unwrap()[0].kind, b"styp");
+    read_fragment(bytes)
+}
+
+/// A `moof` + `mdat` (with or without a leading `styp`), read back.
+fn read_fragment(bytes: &[u8]) -> (Vec<SegmentTrack>, u32) {
     let top = children(bytes).unwrap();
-    assert_eq!(&top[0].kind, b"styp");
     let moof_box = need(&top, b"moof").unwrap();
     let moof_start = moof_box.whole.as_ptr() as usize - bytes.as_ptr() as usize;
     let parts = children(moof_box.payload).unwrap();
@@ -466,4 +471,202 @@ fn lists_rendition_files_playlist_first_per_rung() {
     assert_eq!(files.iter().filter(|f| f.path.starts_with("720p/")).count(), 4);
     assert!(renditions_files(dir.path(), &["1080p".into()]).is_err());
     assert!(renditions_files(dir.path(), &["../x".into()]).is_err());
+}
+
+/// `(offset, length)` of the init and every segment, from a single-file playlist.
+fn ranges(playlist: &str) -> ((u64, u64), Vec<(u64, u64)>) {
+    let parse = |r: &str| {
+        let (len, off) = r.split_once('@').unwrap();
+        (off.parse().unwrap(), len.parse().unwrap())
+    };
+    let init = playlist
+        .lines()
+        .find_map(|l| l.strip_prefix("#EXT-X-MAP:URI=\"stream.mp4\",BYTERANGE=\""))
+        .map(|r| parse(r.trim_end_matches('"')))
+        .unwrap();
+    let segs = playlist
+        .lines()
+        .filter_map(|l| l.strip_prefix("#EXT-X-BYTERANGE:"))
+        .map(parse)
+        .collect();
+    (init, segs)
+}
+
+fn package_with(s: &Synth, tracks: HlsTracks, single_file: bool) -> (tempfile::TempDir, HlsPackage) {
+    let dir = tempfile::tempdir().unwrap();
+    let input = s.build(dir.path());
+    let out = dir.path().join("out");
+    let pkg = package_rendition(
+        &input,
+        &out,
+        PackageOptions {
+            segment_seconds: 6,
+            tracks,
+            single_file,
+        },
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    (dir, pkg)
+}
+
+#[test]
+fn single_file_video_rung_tiles_one_file_with_byte_ranges() {
+    let synth = Synth {
+        frames: 600,
+        gop: 60,
+        audio: true,
+        co64: false,
+    };
+    let (dir, pkg) = package_with(&synth, HlsTracks::Video, true);
+    assert!(pkg.single_file);
+    assert_eq!(pkg.segment_seconds, vec![6.0, 6.0, 6.0, 2.0]);
+    let names: Vec<&str> = pkg.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(names, ["index.m3u8", "stream.mp4"]);
+    let out = dir.path().join("out");
+    let bytes = fs::read(out.join("stream.mp4")).unwrap();
+    assert_eq!(bytes.len() as u64, pkg.files[1].bytes);
+    let playlist = fs::read_to_string(out.join("index.m3u8")).unwrap();
+    assert!(playlist.contains("#EXT-X-MAP:URI=\"stream.mp4\",BYTERANGE=\""));
+    // What the server checks: the init at 0, then each segment where the last ended, to the last byte
+    let ((init_off, init_len), segs) = ranges(&playlist);
+    assert_eq!(init_off, 0);
+    let mut at = init_len;
+    for (off, len) in &segs {
+        assert_eq!(*off, at);
+        at += len;
+    }
+    assert_eq!(at, bytes.len() as u64);
+    assert_eq!(segs.len(), 4);
+    // The init and every fragment hold the video alone, every sample once, in order
+    let init = &bytes[..init_len as usize];
+    let moov = children(need(&children(init).unwrap(), b"moov").unwrap().payload).unwrap();
+    assert_eq!(moov.iter().filter(|b| &b.kind == b"trak").count(), 1);
+    let mut next_v = 0u32;
+    for (k, (off, len)) in segs.iter().enumerate() {
+        let (tracks, seq) = read_fragment(&bytes[*off as usize..(off + len) as usize]);
+        assert_eq!(seq, k as u32 + 1);
+        assert_eq!(tracks.len(), 1);
+        let (id, _, samples, data) = &tracks[0];
+        assert_eq!(*id, 1);
+        assert_eq!(samples[0].2, SYNC_FLAGS);
+        let expected: Vec<u8> = (0..samples.len() as u32)
+            .flat_map(|j| sample_bytes(1, next_v + j))
+            .collect();
+        assert_eq!(data, &expected);
+        next_v += samples.len() as u32;
+    }
+    assert_eq!(next_v, 600);
+}
+
+#[test]
+fn shared_audio_rendition_holds_the_audio_alone_cut_every_six_seconds() {
+    let synth = Synth {
+        frames: 600,
+        gop: 60,
+        audio: true,
+        co64: true,
+    };
+    for single in [true, false] {
+        let (dir, pkg) = package_with(&synth, HlsTracks::Audio, single);
+        assert_eq!(pkg.single_file, single);
+        let out = dir.path().join("out");
+        // 1024-sample frames at 48 kHz: cut at the first frame at or past 6 s, 12 s, 18 s
+        assert_eq!(pkg.segment_seconds.len(), 4);
+        for s in &pkg.segment_seconds[..3] {
+            assert!((s - 6.0).abs() < 0.03, "{s}");
+        }
+        let total: f64 = pkg.segment_seconds.iter().sum();
+        assert!((total - f64::from(audio_frames(600) * 1024) / 48_000.0).abs() < 1e-6);
+        let fragments: Vec<Vec<u8>> = if single {
+            let bytes = fs::read(out.join("stream.mp4")).unwrap();
+            let (_, segs) = ranges(&fs::read_to_string(out.join("index.m3u8")).unwrap());
+            segs.iter()
+                .map(|(o, l)| bytes[*o as usize..(o + l) as usize].to_vec())
+                .collect()
+        } else {
+            pkg.files
+                .iter()
+                .filter(|f| f.path.ends_with(".m4s"))
+                .map(|f| fs::read(out.join(&f.path)).unwrap())
+                .collect()
+        };
+        let mut next_a = 0u32;
+        for f in &fragments {
+            let (tracks, _) = read_fragment(f);
+            assert_eq!(tracks.len(), 1);
+            let (id, base, samples, data) = &tracks[0];
+            assert_eq!(*id, 2);
+            assert_eq!(*base, u64::from(next_a) * 1024);
+            let expected: Vec<u8> = (0..samples.len() as u32)
+                .flat_map(|j| sample_bytes(2, next_a + j))
+                .collect();
+            assert_eq!(data, &expected);
+            next_a += samples.len() as u32;
+        }
+        assert_eq!(next_a, audio_frames(600));
+    }
+}
+
+#[test]
+fn audio_rendition_needs_an_audio_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = Synth {
+        frames: 120,
+        gop: 60,
+        audio: false,
+        co64: false,
+    }
+    .build(dir.path());
+    let err = package_rendition(
+        &input,
+        &dir.path().join("audio"),
+        PackageOptions {
+            segment_seconds: 6,
+            tracks: HlsTracks::Audio,
+            single_file: true,
+        },
+        &CancellationToken::new(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("no audio track"), "{err}");
+}
+
+#[test]
+fn package_mp4_keeps_the_older_layout_with_the_audio_muxed() {
+    let (_d, pkg) = package(&Synth {
+        frames: 300,
+        gop: 60,
+        audio: true,
+        co64: false,
+    });
+    assert!(!pkg.single_file);
+    assert_eq!(pkg.files[1].path, "init.mp4");
+}
+
+#[test]
+fn segment_len_is_what_write_segment_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = Synth {
+        frames: 300,
+        gop: 60,
+        audio: true,
+        co64: false,
+    }
+    .build(dir.path());
+    let mut file = File::open(&input).unwrap();
+    let moov = read_moov(&mut file).unwrap();
+    let boxes = children(&moov).unwrap();
+    let traks: Vec<Track> = boxes
+        .iter()
+        .filter(|b| &b.kind == b"trak")
+        .filter_map(|b| parse_track(b.payload).unwrap())
+        .collect();
+    for styp in [true, false] {
+        let runs: Vec<(&Track, &[Sample])> = traks.iter().map(|t| (t, &t.samples[..20])).collect();
+        let mut out = Vec::new();
+        let written = write_segment(&mut file, &mut out, 3, &runs, styp).unwrap();
+        assert_eq!(written, out.len() as u64);
+        assert_eq!(segment_len(3, &runs, styp), written);
+    }
 }
