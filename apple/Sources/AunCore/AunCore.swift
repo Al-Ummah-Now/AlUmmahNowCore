@@ -9090,6 +9090,72 @@ public func FfiConverterTypeHlsPackage_lower(_ value: HlsPackage) -> RustBuffer 
 
 
 /**
+ * One packaged rendition: its files (playlist first), segment lengths, length, and whether it is
+ * one byte-range `stream.mp4` (else `init.mp4` + segment files, for a file above one R2 PUT).
+ */
+public struct HlsRendition: Equatable, Hashable {
+    public var files: [StagedFile]
+    public var segmentSeconds: [Double]
+    public var durationMs: UInt64
+    public var singleFile: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(files: [StagedFile], segmentSeconds: [Double], durationMs: UInt64, singleFile: Bool) {
+        self.files = files
+        self.segmentSeconds = segmentSeconds
+        self.durationMs = durationMs
+        self.singleFile = singleFile
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HlsRendition: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHlsRendition: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HlsRendition {
+        return
+            try HlsRendition(
+                files: FfiConverterSequenceTypeStagedFile.read(from: &buf), 
+                segmentSeconds: FfiConverterSequenceDouble.read(from: &buf), 
+                durationMs: FfiConverterUInt64.read(from: &buf), 
+                singleFile: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HlsRendition, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeStagedFile.write(value.files, into: &buf)
+        FfiConverterSequenceDouble.write(value.segmentSeconds, into: &buf)
+        FfiConverterUInt64.write(value.durationMs, into: &buf)
+        FfiConverterBool.write(value.singleFile, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHlsRendition_lift(_ buf: RustBuffer) throws -> HlsRendition {
+    return try FfiConverterTypeHlsRendition.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHlsRendition_lower(_ value: HlsRendition) -> RustBuffer {
+    return FfiConverterTypeHlsRendition.lower(value)
+}
+
+
+/**
  * One rung of the server's HLS ladder.
  */
 public struct HlsRung: Equatable, Hashable {
@@ -15342,6 +15408,92 @@ public func FfiConverterTypeAuthEvent_lower(_ value: AuthEvent) -> RustBuffer {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * Which tracks one packaged rendition carries (see [`hls_package_rendition`]).
+ */
+
+public enum HlsTracks: Equatable, Hashable {
+    
+    /**
+     * Video and audio muxed in every segment (the older layout, as [`hls_package_mp4`]).
+     */
+    case both
+    /**
+     * The video alone: a rung beside the shared audio rendition.
+     */
+    case video
+    /**
+     * The audio alone: the shared audio rendition, packaged once into `<root>/audio`.
+     */
+    case audio
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension HlsTracks: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHlsTracks: FfiConverterRustBuffer {
+    typealias SwiftType = HlsTracks
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HlsTracks {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .both
+        
+        case 2: return .video
+        
+        case 3: return .audio
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HlsTracks, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .both:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .video:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .audio:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHlsTracks_lift(_ buf: RustBuffer) throws -> HlsTracks {
+    return try FfiConverterTypeHlsTracks.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHlsTracks_lower(_ value: HlsTracks) -> RustBuffer {
+    return FfiConverterTypeHlsTracks.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * The `prompt` sent to `/authorize`. Use `Default` for the normal sign-in path.
  */
 
@@ -20234,6 +20386,15 @@ public func edlValidate(json: String)throws  -> [EdlIssue]  {
 })
 }
 /**
+ * The shared audio rendition's folder and name in the upload: `audio`.
+ */
+public func hlsAudioRendition() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_hls_audio_rendition($0
+    )
+})
+}
+/**
  * The frame rate to encode a source of `fps` at (sources above 31 fps are encoded at 30).
  */
 public func hlsEncodeFps(fps: Double) -> Double  {
@@ -20272,6 +20433,46 @@ public func hlsPackageMp4(inputMp4: String, outDir: String, segmentSeconds: UInt
             liftFunc: FfiConverterTypeHlsPackage_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
+}
+/**
+ * Packages one progressive MP4 into one fMP4 HLS rendition in `out_dir`, as the server's own encode
+ * lays it out when `single_file` is set: `index.m3u8` + `stream.mp4` (the init at byte 0, then every
+ * segment, addressed by `EXT-X-BYTERANGE`), falling back to `init.mp4` + `seg_00001.m4s`… for a file
+ * above [`hls_single_file_max_bytes`]. Package every rung with `HlsTracks::Video` into `<root>/<rung>`
+ * and the audio once with `HlsTracks::Audio` into `<root>/audio` ([`hls_audio_rendition`]), then
+ * declare the rungs and `audio` to `POST /api/videos/:id/renditions`. No re-encoding.
+ */
+public func hlsPackageRendition(inputMp4: String, outDir: String, segmentSeconds: UInt32, tracks: HlsTracks, singleFile: Bool, cancel: MediaCancel?)async throws  -> HlsRendition  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_func_hls_package_rendition(FfiConverterString.lower(inputMp4),FfiConverterString.lower(outDir),FfiConverterUInt32.lower(segmentSeconds),FfiConverterTypeHlsTracks_lower(tracks),FfiConverterBool.lower(singleFile),FfiConverterOptionTypeMediaCancel.lower(cancel)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeHlsRendition_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+/**
+ * The shared audio's AAC stereo bitrate (bits/s) the server encodes: 128 000.
+ */
+public func hlsSharedAudioBitrate() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_hls_shared_audio_bitrate($0
+    )
+})
+}
+/**
+ * The largest single-file rendition (`stream.mp4`) the server takes: one R2 PUT, 4 GiB.
+ */
+public func hlsSingleFileMaxBytes() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_hls_single_file_max_bytes($0
+    )
+})
 }
 public func mediaDetectSilence(path: String, config: SilenceConfig, cancel: MediaCancel?)async throws  -> [TimeRange]  {
     return
@@ -20375,7 +20576,7 @@ public func mediaSelectThumbnailTimestamps(durationMs: UInt64, scenes: [SceneCha
 }
 /**
  * The `files` list for `POST /api/videos/:id/renditions`: every file under `root_dir/<rung>/`
- * as `<rung>/<file>`, each rung's playlist first.
+ * as `<rung>/<file>`, each rung's playlist first. `rungs` may include the shared audio rendition.
  */
 public func renditionsFiles(rootDir: String, rungs: [String])throws  -> [StagedFile]  {
     return try  FfiConverterSequenceTypeStagedFile.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
@@ -20821,6 +21022,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_edl_validate() != 27908) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_func_hls_audio_rendition() != 54271) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_func_hls_encode_fps() != 8214) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20828,6 +21032,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_hls_package_mp4() != 25186) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_hls_package_rendition() != 16385) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_hls_shared_audio_bitrate() != 29594) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_hls_single_file_max_bytes() != 22243) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_media_detect_silence() != 40351) {
@@ -20851,7 +21064,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_media_select_thumbnail_timestamps() != 30512) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_renditions_files() != 33574) {
+    if (uniffi_aun_core_checksum_func_renditions_files() != 12115) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_silence_config_default() != 16950) {
