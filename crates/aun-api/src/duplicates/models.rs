@@ -199,7 +199,7 @@ pub struct PlaylistEntry {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Job {
+pub struct DuplicateJob {
     pub id: String,
     pub kind: JobKind,
     pub status: JobStatus,
@@ -258,7 +258,7 @@ pub struct GroupsPage {
     pub items: Vec<GroupSummary>,
     pub next_cursor: Option<String>,
     pub last_scanned_at: Option<String>,
-    pub active_jobs: Vec<Job>,
+    pub active_jobs: Vec<DuplicateJob>,
     pub can_bulk_remove: bool,
 }
 
@@ -267,7 +267,7 @@ pub struct GroupsPage {
 pub struct TrashPage {
     pub items: Vec<TrashItem>,
     pub next_cursor: Option<String>,
-    pub active_jobs: Vec<Job>,
+    pub active_jobs: Vec<DuplicateJob>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -276,7 +276,7 @@ pub struct PlaylistGroupsPage {
     pub items: Vec<PlaylistGroup>,
     pub revision: String,
     pub next_cursor: Option<String>,
-    pub active_jobs: Vec<Job>,
+    pub active_jobs: Vec<DuplicateJob>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
