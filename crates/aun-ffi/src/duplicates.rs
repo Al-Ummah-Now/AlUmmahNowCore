@@ -2,9 +2,10 @@
 
 pub use aun_api::duplicates::{
     BulkPreview, CollectionType, Confidence, DismissedGroup, DuplicateFeatures, DuplicateGroupsQuery,
-    DuplicatePageQuery, DuplicateResolution, DuplicateVisibility, Group, GroupChannel, GroupSummary,
-    GroupsPage, Job, JobError, JobKind, JobStatus, Match, PlaylistEntry, PlaylistGroup, PlaylistGroupsPage,
-    PlaylistRemoval, Signal, TrashItem, TrashPage, VideoFormat, VideoPlaylist, VideoPreview, VideoSummary,
+    DuplicateJob, DuplicatePageQuery, DuplicateResolution, DuplicateVisibility, Group, GroupChannel,
+    GroupSummary, GroupsPage, JobError, JobKind, JobStatus, Match, PlaylistEntry, PlaylistGroup,
+    PlaylistGroupsPage, PlaylistRemoval, Signal, TrashItem, TrashPage, VideoFormat, VideoPlaylist,
+    VideoPreview, VideoSummary,
 };
 
 #[uniffi::remote(Enum)]
@@ -180,7 +181,7 @@ pub struct PlaylistEntry {
 }
 
 #[uniffi::remote(Record)]
-pub struct Job {
+pub struct DuplicateJob {
     pub id: String,
     pub kind: JobKind,
     pub status: JobStatus,
@@ -234,7 +235,7 @@ pub struct GroupsPage {
     pub items: Vec<GroupSummary>,
     pub next_cursor: Option<String>,
     pub last_scanned_at: Option<String>,
-    pub active_jobs: Vec<Job>,
+    pub active_jobs: Vec<DuplicateJob>,
     pub can_bulk_remove: bool,
 }
 
@@ -242,7 +243,7 @@ pub struct GroupsPage {
 pub struct TrashPage {
     pub items: Vec<TrashItem>,
     pub next_cursor: Option<String>,
-    pub active_jobs: Vec<Job>,
+    pub active_jobs: Vec<DuplicateJob>,
 }
 
 #[uniffi::remote(Record)]
@@ -250,7 +251,7 @@ pub struct PlaylistGroupsPage {
     pub items: Vec<PlaylistGroup>,
     pub revision: String,
     pub next_cursor: Option<String>,
-    pub active_jobs: Vec<Job>,
+    pub active_jobs: Vec<DuplicateJob>,
 }
 
 #[uniffi::remote(Record)]
@@ -412,7 +413,7 @@ impl ApiClient {
         keeper_id: String,
         remove_ids: Vec<String>,
         key: String,
-    ) -> Result<Job, AunError> {
+    ) -> Result<DuplicateJob, AunError> {
         Ok(self
             .inner
             .duplicate_remove(&group_id, &revision, &keeper_id, &remove_ids, &key)
@@ -430,19 +431,27 @@ impl ApiClient {
             .await?)
     }
 
-    pub async fn duplicate_bulk_remove(&self, preview_id: String, key: String) -> Result<Job, AunError> {
+    pub async fn duplicate_bulk_remove(
+        &self,
+        preview_id: String,
+        key: String,
+    ) -> Result<DuplicateJob, AunError> {
         Ok(self.inner.duplicate_bulk_remove(&preview_id, &key).await?)
     }
 
-    pub async fn duplicate_scan(&self, channel_id: Option<String>, key: String) -> Result<Job, AunError> {
+    pub async fn duplicate_scan(
+        &self,
+        channel_id: Option<String>,
+        key: String,
+    ) -> Result<DuplicateJob, AunError> {
         Ok(self.inner.duplicate_scan(channel_id.as_deref(), &key).await?)
     }
 
-    pub async fn duplicate_job(&self, job_id: String) -> Result<Job, AunError> {
+    pub async fn duplicate_job(&self, job_id: String) -> Result<DuplicateJob, AunError> {
         Ok(self.inner.duplicate_job(&job_id).await?)
     }
 
-    pub async fn duplicate_poll_job(&self, job: Job) -> Result<Job, AunError> {
+    pub async fn duplicate_poll_job(&self, job: DuplicateJob) -> Result<DuplicateJob, AunError> {
         Ok(self.inner.duplicate_poll_job(job).await?)
     }
 
@@ -454,7 +463,7 @@ impl ApiClient {
         Ok(self.inner.duplicate_trash(channel_id.as_deref(), &query).await?)
     }
 
-    pub async fn duplicate_restore(&self, video_id: String, key: String) -> Result<Job, AunError> {
+    pub async fn duplicate_restore(&self, video_id: String, key: String) -> Result<DuplicateJob, AunError> {
         Ok(self.inner.duplicate_restore(&video_id, &key).await?)
     }
 
@@ -477,7 +486,7 @@ impl ApiClient {
         revision: String,
         groups: Vec<PlaylistRemoval>,
         key: String,
-    ) -> Result<Job, AunError> {
+    ) -> Result<DuplicateJob, AunError> {
         Ok(self
             .inner
             .duplicate_playlist_remove(collection_type, &collection_id, &revision, &groups, &key)

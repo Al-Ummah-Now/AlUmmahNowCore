@@ -3,6 +3,7 @@
 mod models;
 
 pub use aun_common::api_error::{ApiErrorAction, ApiErrorBody, ApiErrorLanguage};
+pub use models::DuplicateJob as Job;
 pub use models::*;
 
 use std::time::Duration;
@@ -182,7 +183,7 @@ impl ApiClient {
         keeper_id: &str,
         remove_ids: &[String],
         key: &str,
-    ) -> Result<Job> {
+    ) -> Result<DuplicateJob> {
         self.duplicate_post(
             &format!("groups/{}/remove", encode_path(group_id)?),
             "duplicate_remove",
@@ -202,7 +203,7 @@ impl ApiClient {
         .await
     }
 
-    pub async fn duplicate_bulk_remove(&self, preview_id: &str, key: &str) -> Result<Job> {
+    pub async fn duplicate_bulk_remove(&self, preview_id: &str, key: &str) -> Result<DuplicateJob> {
         self.duplicate_post(
             "bulk/remove",
             "duplicate_bulk_remove",
@@ -212,12 +213,12 @@ impl ApiClient {
         .await
     }
 
-    pub async fn duplicate_scan(&self, channel_id: Option<&str>, key: &str) -> Result<Job> {
+    pub async fn duplicate_scan(&self, channel_id: Option<&str>, key: &str) -> Result<DuplicateJob> {
         self.duplicate_post("scans", "duplicate_scan", key, channel_body(channel_id))
             .await
     }
 
-    pub async fn duplicate_job(&self, job_id: &str) -> Result<Job> {
+    pub async fn duplicate_job(&self, job_id: &str) -> Result<DuplicateJob> {
         self.duplicate_data(request(
             Method::GET,
             &format!("jobs/{}", encode_path(job_id)?),
@@ -227,7 +228,7 @@ impl ApiClient {
     }
 
     /// Poll an existing snapshot. Dropping the future stops polling. Refresh lists after it returns.
-    pub async fn duplicate_poll_job(&self, mut job: Job) -> Result<Job> {
+    pub async fn duplicate_poll_job(&self, mut job: DuplicateJob) -> Result<DuplicateJob> {
         let mut delay = Duration::from_secs(2);
         while job.status.is_active() {
             tokio::time::sleep(poll_delay(delay)).await;
@@ -248,7 +249,7 @@ impl ApiClient {
         self.duplicate_data(req).await
     }
 
-    pub async fn duplicate_restore(&self, video_id: &str, key: &str) -> Result<Job> {
+    pub async fn duplicate_restore(&self, video_id: &str, key: &str) -> Result<DuplicateJob> {
         self.duplicate_post(
             &format!("trash/{}/restore", encode_path(video_id)?),
             "duplicate_restore",
@@ -281,7 +282,7 @@ impl ApiClient {
         revision: &str,
         groups: &[PlaylistRemoval],
         key: &str,
-    ) -> Result<Job> {
+    ) -> Result<DuplicateJob> {
         let path = collection_path(collection_type, collection_id)?;
         self.duplicate_post(
             &format!("{path}/remove"),

@@ -1410,7 +1410,7 @@ public protocol ApiClientProtocol: AnyObject, Sendable {
     
     func duplicateBulkPreview(channelId: String?, key: String) async throws  -> BulkPreview
     
-    func duplicateBulkRemove(previewId: String, key: String) async throws  -> Job
+    func duplicateBulkRemove(previewId: String, key: String) async throws  -> DuplicateJob
     
     func duplicateDismiss(groupId: String, revision: String, key: String) async throws  -> DismissedGroup
     
@@ -1420,23 +1420,23 @@ public protocol ApiClientProtocol: AnyObject, Sendable {
     
     func duplicateGroups(query: DuplicateGroupsQuery) async throws  -> GroupsPage
     
-    func duplicateJob(jobId: String) async throws  -> Job
+    func duplicateJob(jobId: String) async throws  -> DuplicateJob
     
     func duplicateKeep(groupId: String, revision: String, keeperId: String?, key: String) async throws  -> Group
     
     func duplicatePlaylistEntries(collectionType: CollectionType, collectionId: String, query: DuplicatePageQuery) async throws  -> PlaylistGroupsPage
     
-    func duplicatePlaylistRemove(collectionType: CollectionType, collectionId: String, revision: String, groups: [PlaylistRemoval], key: String) async throws  -> Job
+    func duplicatePlaylistRemove(collectionType: CollectionType, collectionId: String, revision: String, groups: [PlaylistRemoval], key: String) async throws  -> DuplicateJob
     
-    func duplicatePollJob(job: Job) async throws  -> Job
+    func duplicatePollJob(job: DuplicateJob) async throws  -> DuplicateJob
     
-    func duplicateRemove(groupId: String, revision: String, keeperId: String, removeIds: [String], key: String) async throws  -> Job
+    func duplicateRemove(groupId: String, revision: String, keeperId: String, removeIds: [String], key: String) async throws  -> DuplicateJob
     
     func duplicateResolve(videoId: String) async throws  -> DuplicateResolution
     
-    func duplicateRestore(videoId: String, key: String) async throws  -> Job
+    func duplicateRestore(videoId: String, key: String) async throws  -> DuplicateJob
     
-    func duplicateScan(channelId: String?, key: String) async throws  -> Job
+    func duplicateScan(channelId: String?, key: String) async throws  -> DuplicateJob
     
     func duplicateTrash(channelId: String?, query: DuplicatePageQuery) async throws  -> TrashPage
     
@@ -1700,7 +1700,7 @@ open func duplicateBulkPreview(channelId: String?, key: String)async throws  -> 
         )
 }
     
-open func duplicateBulkRemove(previewId: String, key: String)async throws  -> Job  {
+open func duplicateBulkRemove(previewId: String, key: String)async throws  -> DuplicateJob  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
@@ -1712,7 +1712,7 @@ open func duplicateBulkRemove(previewId: String, key: String)async throws  -> Jo
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeJob_lift,
+            liftFunc: FfiConverterTypeDuplicateJob_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
@@ -1785,7 +1785,7 @@ open func duplicateGroups(query: DuplicateGroupsQuery)async throws  -> GroupsPag
         )
 }
     
-open func duplicateJob(jobId: String)async throws  -> Job  {
+open func duplicateJob(jobId: String)async throws  -> DuplicateJob  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
@@ -1797,7 +1797,7 @@ open func duplicateJob(jobId: String)async throws  -> Job  {
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeJob_lift,
+            liftFunc: FfiConverterTypeDuplicateJob_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
@@ -1836,7 +1836,7 @@ open func duplicatePlaylistEntries(collectionType: CollectionType, collectionId:
         )
 }
     
-open func duplicatePlaylistRemove(collectionType: CollectionType, collectionId: String, revision: String, groups: [PlaylistRemoval], key: String)async throws  -> Job  {
+open func duplicatePlaylistRemove(collectionType: CollectionType, collectionId: String, revision: String, groups: [PlaylistRemoval], key: String)async throws  -> DuplicateJob  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
@@ -1848,29 +1848,29 @@ open func duplicatePlaylistRemove(collectionType: CollectionType, collectionId: 
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeJob_lift,
+            liftFunc: FfiConverterTypeDuplicateJob_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
     
-open func duplicatePollJob(job: Job)async throws  -> Job  {
+open func duplicatePollJob(job: DuplicateJob)async throws  -> DuplicateJob  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_aun_core_fn_method_apiclient_duplicate_poll_job(
                     self.uniffiCloneHandle(),
-                    FfiConverterTypeJob_lower(job)
+                    FfiConverterTypeDuplicateJob_lower(job)
                 )
             },
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeJob_lift,
+            liftFunc: FfiConverterTypeDuplicateJob_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
     
-open func duplicateRemove(groupId: String, revision: String, keeperId: String, removeIds: [String], key: String)async throws  -> Job  {
+open func duplicateRemove(groupId: String, revision: String, keeperId: String, removeIds: [String], key: String)async throws  -> DuplicateJob  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
@@ -1882,7 +1882,7 @@ open func duplicateRemove(groupId: String, revision: String, keeperId: String, r
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeJob_lift,
+            liftFunc: FfiConverterTypeDuplicateJob_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
@@ -1904,7 +1904,7 @@ open func duplicateResolve(videoId: String)async throws  -> DuplicateResolution 
         )
 }
     
-open func duplicateRestore(videoId: String, key: String)async throws  -> Job  {
+open func duplicateRestore(videoId: String, key: String)async throws  -> DuplicateJob  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
@@ -1916,12 +1916,12 @@ open func duplicateRestore(videoId: String, key: String)async throws  -> Job  {
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeJob_lift,
+            liftFunc: FfiConverterTypeDuplicateJob_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
     
-open func duplicateScan(channelId: String?, key: String)async throws  -> Job  {
+open func duplicateScan(channelId: String?, key: String)async throws  -> DuplicateJob  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
@@ -1933,7 +1933,7 @@ open func duplicateScan(channelId: String?, key: String)async throws  -> Job  {
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeJob_lift,
+            liftFunc: FfiConverterTypeDuplicateJob_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
@@ -9559,6 +9559,100 @@ public func FfiConverterTypeDuplicateGroupsQuery_lower(_ value: DuplicateGroupsQ
 }
 
 
+public struct DuplicateJob: Equatable, Hashable {
+    public var id: String
+    public var kind: JobKind
+    public var status: JobStatus
+    public var channelId: String?
+    public var targetId: String?
+    public var createdAt: String
+    public var startedAt: String?
+    public var finishedAt: String?
+    public var processed: UInt64
+    public var total: UInt64?
+    public var attempt: UInt64
+    public var error: JobError?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, kind: JobKind, status: JobStatus, channelId: String?, targetId: String?, createdAt: String, startedAt: String?, finishedAt: String?, processed: UInt64, total: UInt64?, attempt: UInt64, error: JobError?) {
+        self.id = id
+        self.kind = kind
+        self.status = status
+        self.channelId = channelId
+        self.targetId = targetId
+        self.createdAt = createdAt
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.processed = processed
+        self.total = total
+        self.attempt = attempt
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicateJob: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateJob: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateJob {
+        return
+            try DuplicateJob(
+                id: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeJobKind.read(from: &buf), 
+                status: FfiConverterTypeJobStatus.read(from: &buf), 
+                channelId: FfiConverterOptionString.read(from: &buf), 
+                targetId: FfiConverterOptionString.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                startedAt: FfiConverterOptionString.read(from: &buf), 
+                finishedAt: FfiConverterOptionString.read(from: &buf), 
+                processed: FfiConverterUInt64.read(from: &buf), 
+                total: FfiConverterOptionUInt64.read(from: &buf), 
+                attempt: FfiConverterUInt64.read(from: &buf), 
+                error: FfiConverterOptionTypeJobError.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicateJob, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeJobKind.write(value.kind, into: &buf)
+        FfiConverterTypeJobStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.channelId, into: &buf)
+        FfiConverterOptionString.write(value.targetId, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.startedAt, into: &buf)
+        FfiConverterOptionString.write(value.finishedAt, into: &buf)
+        FfiConverterUInt64.write(value.processed, into: &buf)
+        FfiConverterOptionUInt64.write(value.total, into: &buf)
+        FfiConverterUInt64.write(value.attempt, into: &buf)
+        FfiConverterOptionTypeJobError.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateJob_lift(_ buf: RustBuffer) throws -> DuplicateJob {
+    return try FfiConverterTypeDuplicateJob.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateJob_lower(_ value: DuplicateJob) -> RustBuffer {
+    return FfiConverterTypeDuplicateJob.lower(value)
+}
+
+
 public struct DuplicatePageQuery: Equatable, Hashable {
     public var cursor: String?
     public var limit: UInt32?
@@ -10064,12 +10158,12 @@ public struct GroupsPage: Equatable, Hashable {
     public var items: [GroupSummary]
     public var nextCursor: String?
     public var lastScannedAt: String?
-    public var activeJobs: [Job]
+    public var activeJobs: [DuplicateJob]
     public var canBulkRemove: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(items: [GroupSummary], nextCursor: String?, lastScannedAt: String?, activeJobs: [Job], canBulkRemove: Bool) {
+    public init(items: [GroupSummary], nextCursor: String?, lastScannedAt: String?, activeJobs: [DuplicateJob], canBulkRemove: Bool) {
         self.items = items
         self.nextCursor = nextCursor
         self.lastScannedAt = lastScannedAt
@@ -10096,7 +10190,7 @@ public struct FfiConverterTypeGroupsPage: FfiConverterRustBuffer {
                 items: FfiConverterSequenceTypeGroupSummary.read(from: &buf), 
                 nextCursor: FfiConverterOptionString.read(from: &buf), 
                 lastScannedAt: FfiConverterOptionString.read(from: &buf), 
-                activeJobs: FfiConverterSequenceTypeJob.read(from: &buf), 
+                activeJobs: FfiConverterSequenceTypeDuplicateJob.read(from: &buf), 
                 canBulkRemove: FfiConverterBool.read(from: &buf)
         )
     }
@@ -10105,7 +10199,7 @@ public struct FfiConverterTypeGroupsPage: FfiConverterRustBuffer {
         FfiConverterSequenceTypeGroupSummary.write(value.items, into: &buf)
         FfiConverterOptionString.write(value.nextCursor, into: &buf)
         FfiConverterOptionString.write(value.lastScannedAt, into: &buf)
-        FfiConverterSequenceTypeJob.write(value.activeJobs, into: &buf)
+        FfiConverterSequenceTypeDuplicateJob.write(value.activeJobs, into: &buf)
         FfiConverterBool.write(value.canBulkRemove, into: &buf)
     }
 }
@@ -10336,100 +10430,6 @@ public func FfiConverterTypeHlsRung_lift(_ buf: RustBuffer) throws -> HlsRung {
 #endif
 public func FfiConverterTypeHlsRung_lower(_ value: HlsRung) -> RustBuffer {
     return FfiConverterTypeHlsRung.lower(value)
-}
-
-
-public struct Job: Equatable, Hashable {
-    public var id: String
-    public var kind: JobKind
-    public var status: JobStatus
-    public var channelId: String?
-    public var targetId: String?
-    public var createdAt: String
-    public var startedAt: String?
-    public var finishedAt: String?
-    public var processed: UInt64
-    public var total: UInt64?
-    public var attempt: UInt64
-    public var error: JobError?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: String, kind: JobKind, status: JobStatus, channelId: String?, targetId: String?, createdAt: String, startedAt: String?, finishedAt: String?, processed: UInt64, total: UInt64?, attempt: UInt64, error: JobError?) {
-        self.id = id
-        self.kind = kind
-        self.status = status
-        self.channelId = channelId
-        self.targetId = targetId
-        self.createdAt = createdAt
-        self.startedAt = startedAt
-        self.finishedAt = finishedAt
-        self.processed = processed
-        self.total = total
-        self.attempt = attempt
-        self.error = error
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension Job: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeJob: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Job {
-        return
-            try Job(
-                id: FfiConverterString.read(from: &buf), 
-                kind: FfiConverterTypeJobKind.read(from: &buf), 
-                status: FfiConverterTypeJobStatus.read(from: &buf), 
-                channelId: FfiConverterOptionString.read(from: &buf), 
-                targetId: FfiConverterOptionString.read(from: &buf), 
-                createdAt: FfiConverterString.read(from: &buf), 
-                startedAt: FfiConverterOptionString.read(from: &buf), 
-                finishedAt: FfiConverterOptionString.read(from: &buf), 
-                processed: FfiConverterUInt64.read(from: &buf), 
-                total: FfiConverterOptionUInt64.read(from: &buf), 
-                attempt: FfiConverterUInt64.read(from: &buf), 
-                error: FfiConverterOptionTypeJobError.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: Job, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterTypeJobKind.write(value.kind, into: &buf)
-        FfiConverterTypeJobStatus.write(value.status, into: &buf)
-        FfiConverterOptionString.write(value.channelId, into: &buf)
-        FfiConverterOptionString.write(value.targetId, into: &buf)
-        FfiConverterString.write(value.createdAt, into: &buf)
-        FfiConverterOptionString.write(value.startedAt, into: &buf)
-        FfiConverterOptionString.write(value.finishedAt, into: &buf)
-        FfiConverterUInt64.write(value.processed, into: &buf)
-        FfiConverterOptionUInt64.write(value.total, into: &buf)
-        FfiConverterUInt64.write(value.attempt, into: &buf)
-        FfiConverterOptionTypeJobError.write(value.error, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeJob_lift(_ buf: RustBuffer) throws -> Job {
-    return try FfiConverterTypeJob.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeJob_lower(_ value: Job) -> RustBuffer {
-    return FfiConverterTypeJob.lower(value)
 }
 
 
@@ -12969,11 +12969,11 @@ public struct PlaylistGroupsPage: Equatable, Hashable {
     public var items: [PlaylistGroup]
     public var revision: String
     public var nextCursor: String?
-    public var activeJobs: [Job]
+    public var activeJobs: [DuplicateJob]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(items: [PlaylistGroup], revision: String, nextCursor: String?, activeJobs: [Job]) {
+    public init(items: [PlaylistGroup], revision: String, nextCursor: String?, activeJobs: [DuplicateJob]) {
         self.items = items
         self.revision = revision
         self.nextCursor = nextCursor
@@ -12999,7 +12999,7 @@ public struct FfiConverterTypePlaylistGroupsPage: FfiConverterRustBuffer {
                 items: FfiConverterSequenceTypePlaylistGroup.read(from: &buf), 
                 revision: FfiConverterString.read(from: &buf), 
                 nextCursor: FfiConverterOptionString.read(from: &buf), 
-                activeJobs: FfiConverterSequenceTypeJob.read(from: &buf)
+                activeJobs: FfiConverterSequenceTypeDuplicateJob.read(from: &buf)
         )
     }
 
@@ -13007,7 +13007,7 @@ public struct FfiConverterTypePlaylistGroupsPage: FfiConverterRustBuffer {
         FfiConverterSequenceTypePlaylistGroup.write(value.items, into: &buf)
         FfiConverterString.write(value.revision, into: &buf)
         FfiConverterOptionString.write(value.nextCursor, into: &buf)
-        FfiConverterSequenceTypeJob.write(value.activeJobs, into: &buf)
+        FfiConverterSequenceTypeDuplicateJob.write(value.activeJobs, into: &buf)
     }
 }
 
@@ -15690,11 +15690,11 @@ public func FfiConverterTypeTrashItem_lower(_ value: TrashItem) -> RustBuffer {
 public struct TrashPage: Equatable, Hashable {
     public var items: [TrashItem]
     public var nextCursor: String?
-    public var activeJobs: [Job]
+    public var activeJobs: [DuplicateJob]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(items: [TrashItem], nextCursor: String?, activeJobs: [Job]) {
+    public init(items: [TrashItem], nextCursor: String?, activeJobs: [DuplicateJob]) {
         self.items = items
         self.nextCursor = nextCursor
         self.activeJobs = activeJobs
@@ -15718,14 +15718,14 @@ public struct FfiConverterTypeTrashPage: FfiConverterRustBuffer {
             try TrashPage(
                 items: FfiConverterSequenceTypeTrashItem.read(from: &buf), 
                 nextCursor: FfiConverterOptionString.read(from: &buf), 
-                activeJobs: FfiConverterSequenceTypeJob.read(from: &buf)
+                activeJobs: FfiConverterSequenceTypeDuplicateJob.read(from: &buf)
         )
     }
 
     public static func write(_ value: TrashPage, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeTrashItem.write(value.items, into: &buf)
         FfiConverterOptionString.write(value.nextCursor, into: &buf)
-        FfiConverterSequenceTypeJob.write(value.activeJobs, into: &buf)
+        FfiConverterSequenceTypeDuplicateJob.write(value.activeJobs, into: &buf)
     }
 }
 
@@ -21746,6 +21746,31 @@ fileprivate struct FfiConverterSequenceTypeCalendarEvent: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDuplicateJob: FfiConverterRustBuffer {
+    typealias SwiftType = [DuplicateJob]
+
+    public static func write(_ value: [DuplicateJob], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDuplicateJob.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DuplicateJob] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DuplicateJob]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDuplicateJob.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeEdlIssue: FfiConverterRustBuffer {
     typealias SwiftType = [EdlIssue]
 
@@ -21838,31 +21863,6 @@ fileprivate struct FfiConverterSequenceTypeHlsRung: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeHlsRung.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeJob: FfiConverterRustBuffer {
-    typealias SwiftType = [Job]
-
-    public static func write(_ value: [Job], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeJob.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Job] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [Job]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeJob.read(from: &buf))
         }
         return seq
     }
@@ -24383,7 +24383,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_apiclient_duplicate_bulk_preview() != 3596) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_apiclient_duplicate_bulk_remove() != 9322) {
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_bulk_remove() != 62389) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_duplicate_dismiss() != 32914) {
@@ -24398,7 +24398,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_apiclient_duplicate_groups() != 50101) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_apiclient_duplicate_job() != 22574) {
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_job() != 42723) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_duplicate_keep() != 3156) {
@@ -24407,22 +24407,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_apiclient_duplicate_playlist_entries() != 32185) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_apiclient_duplicate_playlist_remove() != 19374) {
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_playlist_remove() != 948) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_apiclient_duplicate_poll_job() != 13575) {
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_poll_job() != 5599) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_apiclient_duplicate_remove() != 55119) {
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_remove() != 62418) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_duplicate_resolve() != 60254) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_apiclient_duplicate_restore() != 7896) {
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_restore() != 32069) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_apiclient_duplicate_scan() != 32441) {
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_scan() != 33351) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_duplicate_trash() != 7277) {
