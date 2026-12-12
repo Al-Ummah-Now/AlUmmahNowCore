@@ -135,6 +135,17 @@ async fn mount_api(server: &MockServer, initiate_expect: u64) {
         .await;
 }
 
+async fn single_initiate_body(server: &MockServer) -> serde_json::Value {
+    let req = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|req| req.url.path() == "/api/videos/upload/initiate")
+        .unwrap();
+    serde_json::from_slice(&req.body).unwrap()
+}
+
 async fn mount_proxy(server: &MockServer, tus: Arc<TusState>) {
     Mock::given(method("POST"))
         .and(path("/api/videos/tus"))
@@ -254,6 +265,14 @@ async fn uploads_in_chunks_and_completes() {
     assert_eq!(m.video_id.as_deref(), Some("v1"));
     assert_eq!(m.offset, 600 * KIB as u64);
     assert_eq!(m.sha256.as_ref().map(String::len), Some(64));
+    let initiate = single_initiate_body(&server).await;
+    assert_eq!(
+        initiate["fingerprint"],
+        json!({
+            "name": "درس.mp4", "size": m.file_size, "lastModified": m.file_mtime_ms,
+            "hash": m.sha256.as_deref().unwrap(),
+        })
+    );
     assert_eq!(
         engine
             .find_by_checksum(m.sha256.as_deref().unwrap())
@@ -706,7 +725,7 @@ struct MemorySource {
     changed_after_patch: Option<Arc<TusState>>,
     size_calls: AtomicUsize,
     fingerprint_calls: AtomicUsize,
-    late_read_error: Option<Error>,
+    late_read_error: Option<(Arc<TusState>, Error)>,
 }
 
 impl aun_upload::UploadSource for MemorySource {
@@ -728,7 +747,8 @@ impl aun_upload::UploadSource for MemorySource {
         assert!(len <= 64 * KIB as u64);
         self.reads.lock().unwrap().push(offset);
         if offset >= 256 * KIB as u64
-            && let Some(error) = &self.late_read_error
+            && let Some((tus, error)) = &self.late_read_error
+            && tus.offset.load(Ordering::SeqCst) > 0
         {
             return Err(error.clone());
         }
@@ -775,7 +795,7 @@ async fn stream_restart_resumes_at_saved_offset_without_staging() {
         .register_source_opener(Arc::new(Opener(Some(source.clone()))))
         .unwrap();
     let id = first
-        .enqueue_stream(request("picked.mp4"), SOURCE_ID.into())
+        .enqueue_stream_with_last_modified(request("picked.mp4"), SOURCE_ID.into(), 1_700_000_000_123)
         .unwrap();
     first.start();
 
@@ -813,11 +833,19 @@ async fn stream_restart_resumes_at_saved_offset_without_staging() {
     second.start();
     let done = wait_for(&second, &id, UploadState::Done).await;
     assert_eq!(
-        done.sha256.unwrap(),
+        done.sha256.as_deref().unwrap(),
         Sha256::digest(&source.bytes)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
+    );
+    let initiate = single_initiate_body(&server).await;
+    assert_eq!(
+        initiate["fingerprint"],
+        json!({
+            "name": "picked.mp4", "size": source.bytes.len(), "lastModified": 1_700_000_000_123_i64,
+            "hash": done.sha256.as_deref().unwrap(),
+        })
     );
     assert_eq!(source.reads.lock().unwrap().first(), Some(&saved));
     assert_eq!(*tus.bytes.lock().unwrap(), source.bytes);
@@ -837,7 +865,7 @@ async fn stream_failures_surface_source_errors() {
     ] {
         let server = MockServer::start().await;
         let tus = Arc::new(TusState::default());
-        let transfer = matches!(case, "missing opener" | "read error" | "early EOF" | "size");
+        let transfer = matches!(case, "missing opener" | "size");
         mount_api(&server, u64::from(transfer)).await;
         mount_proxy(&server, tus.clone()).await;
         let store = tempfile::tempdir().unwrap();
@@ -911,7 +939,7 @@ async fn local_read_errors_do_not_trigger_tus_recovery() {
         let dir = tempfile::tempdir().unwrap();
         let source = Arc::new(MemorySource {
             bytes: vec![17; 512 * KIB],
-            late_read_error: Some(error.clone()),
+            late_read_error: Some((tus.clone(), error.clone())),
             ..Default::default()
         });
         let engine = UploadEngine::open(
@@ -968,14 +996,14 @@ async fn stream_metadata_is_checked_at_chunk_boundaries() {
             assert!(failed.last_error.unwrap().contains("source changed"));
             assert_eq!(failed.offset, 256 * KIB as u64);
             assert_eq!(tus.patches.load(Ordering::SeqCst), 1);
-            assert_eq!(source.size_calls.load(Ordering::SeqCst), 5);
-            assert_eq!(source.fingerprint_calls.load(Ordering::SeqCst), 4);
+            assert_eq!(source.size_calls.load(Ordering::SeqCst), 6);
+            assert_eq!(source.fingerprint_calls.load(Ordering::SeqCst), 5);
         } else {
             wait_for(&engine, &id, UploadState::Done).await;
             assert_eq!(tus.patches.load(Ordering::SeqCst), 2);
-            // Enqueue, open, post-checksum, twice per chunk, and pre-completion.
-            assert_eq!(source.size_calls.load(Ordering::SeqCst), 8);
-            assert_eq!(source.fingerprint_calls.load(Ordering::SeqCst), 8);
+            // Enqueue, open, post-checksum, post-fingerprint, twice per chunk, and pre-completion.
+            assert_eq!(source.size_calls.load(Ordering::SeqCst), 9);
+            assert_eq!(source.fingerprint_calls.load(Ordering::SeqCst), 9);
         }
         assert!(source.reads.lock().unwrap().len() > 16);
         engine.shutdown();
@@ -1350,4 +1378,68 @@ async fn finished_video_during_reauthorise_fails_without_retrying() {
     assert_eq!(m.attempts, 0);
     tokio::time::sleep(Duration::from_millis(100)).await;
     engine.shutdown();
+}
+
+#[tokio::test]
+async fn batch_initiate_sends_a_fingerprint_for_each_file() {
+    use aun_api::{
+        PostUploadBatchInitiateEndpointBody, PostUploadBatchInitiateEndpointBodyVideosItem,
+        PostUploadBatchInitiateEndpointParams,
+    };
+
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let paths = [
+        (
+            "small.mp4",
+            3,
+            "ae4b3280e56e2faf83f414a6e3dabe9d5fbe18976544c05fed121accb85b53fc",
+        ),
+        (
+            "large.mp4",
+            2 * 1024 * 1024 + 1,
+            "a2a0582e4e340753aad3fe41c5698d51c28872139270c14db322b1e5765f11d5",
+        ),
+    ];
+    let files = paths.map(|(name, size, _)| std::path::PathBuf::from(video(dir.path(), name, size)));
+    Mock::given(method("POST"))
+        .and(path("/api/videos/upload/batch/initiate"))
+        .and(header("channelId", "ch1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"success":true,"result":[]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    aun_upload::initiate_batch(
+        &api(&server),
+        &PostUploadBatchInitiateEndpointParams {
+            header_channel_id: Some("ch1".into()),
+        },
+        PostUploadBatchInitiateEndpointBody {
+            videos: paths
+                .iter()
+                .map(|(name, _, _)| PostUploadBatchInitiateEndpointBodyVideosItem {
+                    title: (*name).into(),
+                    mime_type: "video/mp4".into(),
+                    ..Default::default()
+                })
+                .collect(),
+            shared_metadata: None,
+        },
+        files.to_vec(),
+    )
+    .await
+    .unwrap();
+
+    let sent = server.received_requests().await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&sent[0].body).unwrap();
+    for (index, (name, size, hash)) in paths.into_iter().enumerate() {
+        let (_, last_modified) = aun_upload::file_identity(&files[index]).unwrap();
+        assert_eq!(body["videos"][index]["fileSize"], size as f64);
+        assert_eq!(
+            body["videos"][index]["fingerprint"],
+            json!({
+                "name": name, "size": size, "lastModified": last_modified, "hash": hash,
+            })
+        );
+    }
 }

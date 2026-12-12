@@ -1,0 +1,290 @@
+{
+  "group": {
+    "id": "g1",
+    "revision": "opaque-rev",
+    "confidence": "exact",
+    "signals": [
+      "content_hash",
+      "import_source",
+      "upload_fingerprint",
+      "title_duration",
+      "thumbnail_duration",
+      "keyframe_duration",
+      "rendition_duration"
+    ],
+    "suggestedKeeperId": "v1",
+    "pinnedKeeperId": null,
+    "keeper": {
+      "id": "v1",
+      "title": "Recording",
+      "titleEn": "Recording",
+      "titleAr": null,
+      "thumbnailUrl": null,
+      "durationSeconds": 17.5
+    },
+    "channels": [
+      {
+        "id": "c1",
+        "name": "Archive",
+        "nameEn": null,
+        "nameAr": null
+      }
+    ],
+    "memberCount": 2,
+    "crossChannel": false,
+    "canRemove": true,
+    "members": [
+      {
+        "id": "v1",
+        "title": "Recording",
+        "titleEn": "Recording",
+        "titleAr": null,
+        "thumbnailUrl": null,
+        "durationSeconds": 17.5,
+        "channelId": "c1",
+        "channelName": "Archive",
+        "channelNameEn": null,
+        "channelNameAr": "الأرشيف",
+        "format": "video",
+        "sizeBytes": null,
+        "views": 2,
+        "uploadedAt": "2026-12-12T12:00:00Z",
+        "publishedAt": null,
+        "visibility": "unlisted",
+        "isDraft": false,
+        "scheduledPublishAt": null,
+        "hasChapters": true,
+        "canRemove": true,
+        "captionLanguages": [
+          "ar"
+        ],
+        "playlists": [
+          {
+            "id": "p1",
+            "title": "Archive",
+            "titleEn": null,
+            "titleAr": null
+          }
+        ]
+      },
+      {
+        "id": "v2",
+        "title": "Recording",
+        "titleEn": "Recording",
+        "titleAr": null,
+        "thumbnailUrl": null,
+        "durationSeconds": 17.5,
+        "channelId": "c1",
+        "channelName": "Archive",
+        "channelNameEn": null,
+        "channelNameAr": "الأرشيف",
+        "format": "short",
+        "sizeBytes": null,
+        "views": 2,
+        "uploadedAt": "2026-12-12T12:00:00Z",
+        "publishedAt": null,
+        "visibility": "unlisted",
+        "isDraft": false,
+        "scheduledPublishAt": null,
+        "hasChapters": true,
+        "canRemove": true,
+        "captionLanguages": [
+          "ar"
+        ],
+        "playlists": [
+          {
+            "id": "p1",
+            "title": "Archive",
+            "titleEn": null,
+            "titleAr": null
+          }
+        ]
+      }
+    ],
+    "matches": [
+      {
+        "leftId": "v1",
+        "rightId": "v2",
+        "confidence": "exact",
+        "signals": [
+          "content_hash"
+        ]
+      }
+    ]
+  },
+  "groups": {
+    "items": [
+      {
+        "id": "g1",
+        "revision": "opaque-rev",
+        "confidence": "exact",
+        "signals": [
+          "content_hash",
+          "import_source",
+          "upload_fingerprint",
+          "title_duration",
+          "thumbnail_duration",
+          "keyframe_duration",
+          "rendition_duration"
+        ],
+        "suggestedKeeperId": "v1",
+        "pinnedKeeperId": null,
+        "keeper": {
+          "id": "v1",
+          "title": "Recording",
+          "titleEn": "Recording",
+          "titleAr": null,
+          "thumbnailUrl": null,
+          "durationSeconds": 17.5
+        },
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Archive",
+            "nameEn": null,
+            "nameAr": null
+          }
+        ],
+        "memberCount": 2,
+        "crossChannel": false,
+        "canRemove": true
+      }
+    ],
+    "nextCursor": "next/+=",
+    "lastScannedAt": null,
+    "activeJobs": [
+      {
+        "id": "j1",
+        "kind": "remove",
+        "status": "retrying",
+        "channelId": "c1",
+        "targetId": "g1",
+        "createdAt": "2026-12-12T12:00:00Z",
+        "startedAt": "2026-12-12T12:00:00Z",
+        "finishedAt": null,
+        "processed": 1,
+        "total": 2,
+        "attempt": 2,
+        "error": null
+      }
+    ],
+    "canBulkRemove": true
+  },
+  "job": {
+    "id": "j1",
+    "kind": "remove",
+    "status": "retrying",
+    "channelId": "c1",
+    "targetId": "g1",
+    "createdAt": "2026-12-12T12:00:00Z",
+    "startedAt": "2026-12-12T12:00:00Z",
+    "finishedAt": null,
+    "processed": 1,
+    "total": 2,
+    "attempt": 2,
+    "error": null
+  },
+  "trash": {
+    "items": [
+      {
+        "video": {
+          "id": "v2",
+          "title": "Recording",
+          "titleEn": "Recording",
+          "titleAr": null,
+          "thumbnailUrl": null,
+          "durationSeconds": 17.5,
+          "channelId": "c1",
+          "channelName": "Archive",
+          "channelNameEn": null,
+          "channelNameAr": "الأرشيف",
+          "format": "video",
+          "sizeBytes": null,
+          "views": 2,
+          "uploadedAt": "2026-12-12T12:00:00Z",
+          "publishedAt": null,
+          "visibility": "unlisted",
+          "isDraft": false,
+          "scheduledPublishAt": null,
+          "hasChapters": true,
+          "canRemove": true,
+          "captionLanguages": [
+            "ar"
+          ],
+          "playlists": [
+            {
+              "id": "p1",
+              "title": "Archive",
+              "titleEn": null,
+              "titleAr": null
+            }
+          ]
+        },
+        "keeperId": "v1",
+        "keeperTitle": null,
+        "keeperTitleEn": null,
+        "keeperTitleAr": null,
+        "keeperDeleted": false,
+        "removedAt": "2026-12-12T12:00:00Z",
+        "restorableUntil": "2027-01-11T12:00:00Z",
+        "canRestore": true
+      }
+    ],
+    "nextCursor": null,
+    "activeJobs": []
+  },
+  "entries": {
+    "items": [
+      {
+        "videoId": "v1",
+        "available": true,
+        "video": {
+          "id": "v1",
+          "title": "Recording",
+          "titleEn": "Recording",
+          "titleAr": null,
+          "thumbnailUrl": null,
+          "durationSeconds": 17.5
+        },
+        "suggestedKeeperEntryId": "e1",
+        "entries": [
+          {
+            "id": "e1",
+            "position": 1,
+            "addedAt": "2026-12-12T12:00:00Z"
+          },
+          {
+            "id": "e2",
+            "position": 4,
+            "addedAt": null
+          }
+        ]
+      }
+    ],
+    "revision": "playlist/rev",
+    "nextCursor": null,
+    "activeJobs": []
+  },
+  "preview": {
+    "previewId": null,
+    "groupCount": 0,
+    "videoCount": 0,
+    "expiresAt": null
+  },
+  "resolve": {
+    "targetId": "v1",
+    "format": "short",
+    "permanent": true
+  },
+  "error": {
+    "success": false,
+    "code": "job_in_progress",
+    "message": "العملية قيد التنفيذ",
+    "lang": "ar",
+    "action": "retry",
+    "jobId": "j1",
+    "error": {
+      "legacy": true
+    }
+  }
+}

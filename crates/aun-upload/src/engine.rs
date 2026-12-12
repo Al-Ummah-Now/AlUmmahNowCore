@@ -226,6 +226,16 @@ impl UploadEngine {
 
     /// Queues a platform stream. Use the display filename in `request.file_path` for TUS metadata.
     pub fn enqueue_stream(&self, request: UploadRequest, source_id: String) -> Result<String> {
+        self.enqueue_stream_with_last_modified(request, source_id, 0)
+    }
+
+    /// Queues a platform stream with its last-modified time in Unix milliseconds when available.
+    pub fn enqueue_stream_with_last_modified(
+        &self,
+        request: UploadRequest,
+        source_id: String,
+        last_modified_ms: i64,
+    ) -> Result<String> {
         Self::validate_title(&request)?;
         if source_id.is_empty() {
             return Err(Error::invalid_input("source id is required".into()));
@@ -240,7 +250,7 @@ impl UploadEngine {
                 fingerprint,
             },
             size,
-            0,
+            last_modified_ms.max(0),
         )
     }
 
@@ -697,7 +707,36 @@ impl Inner {
         let m = self.snapshot(id)?;
         if m.video_id.is_none() {
             self.set_state(id, UploadState::Initiating)?;
-            self.initiate(id).await?;
+            let fingerprint = {
+                let source = source.clone();
+                let path = m.request.file_path;
+                let token = cancel.clone();
+                blocking(move || {
+                    let fp = crate::fingerprint::fingerprint(
+                        Path::new(&path),
+                        m.file_size,
+                        m.file_mtime_ms,
+                        |offset, len| {
+                            if token.is_cancelled() {
+                                return Err(Error::Cancelled);
+                            }
+                            source.read(offset, len)
+                        },
+                    )?;
+                    source.validate()?;
+                    if let OpenSource::Path(path, _) = &source
+                        && file_identity(path)? != (m.file_size, m.file_mtime_ms)
+                    {
+                        return Err(OpenSource::changed());
+                    }
+                    Ok(fp)
+                })
+                .await?
+            };
+            if self.interrupted(id, cancel) {
+                return Ok(Outcome::Interrupted);
+            }
+            self.initiate(id, fingerprint).await?;
         } else if m.target.is_none() {
             // A re-upload into an existing video: its first session comes from upload/resume
             self.set_state(id, UploadState::Initiating)?;
@@ -740,7 +779,11 @@ impl Inner {
         Ok(Outcome::Done)
     }
 
-    async fn initiate(&self, id: &str) -> Result<()> {
+    async fn initiate(
+        &self,
+        id: &str,
+        fingerprint: aun_api::PostUploadInitiateEndpointBodyFingerprint,
+    ) -> Result<()> {
         let m = self.snapshot(id)?;
         let r = &m.request;
         let opt_map = |b: &BTreeMap<String, String>| (!b.is_empty()).then(|| b.clone());
@@ -756,6 +799,7 @@ impl Inner {
             title_localized: opt_map(&r.title_localized),
             description_localized: opt_map(&r.description_localized),
             category: r.category.clone(),
+            fingerprint: Some(fingerprint),
             ..Default::default()
         };
         let resp = self

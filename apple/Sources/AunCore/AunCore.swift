@@ -1403,6 +1403,44 @@ public protocol ApiClientProtocol: AnyObject, Sendable {
     func requestPath(call: PathCall) async throws  -> ApiResponse
     
     /**
+     * Initiates a batch with a fingerprint for each local file. JSON uses the OpenAPI batch
+     * initiate request and response shapes. Paths are read locally in the order of body.videos.
+     */
+    func uploadBatchInitiate(channelId: String?, bodyJson: String, filePaths: [String]) async throws  -> String
+    
+    func duplicateBulkPreview(channelId: String?, key: String) async throws  -> BulkPreview
+    
+    func duplicateBulkRemove(previewId: String, key: String) async throws  -> Job
+    
+    func duplicateDismiss(groupId: String, revision: String, key: String) async throws  -> DismissedGroup
+    
+    func duplicateFeatures(channelId: String?) async throws  -> DuplicateFeatures
+    
+    func duplicateGroup(groupId: String) async throws  -> Group
+    
+    func duplicateGroups(query: DuplicateGroupsQuery) async throws  -> GroupsPage
+    
+    func duplicateJob(jobId: String) async throws  -> Job
+    
+    func duplicateKeep(groupId: String, revision: String, keeperId: String?, key: String) async throws  -> Group
+    
+    func duplicatePlaylistEntries(collectionType: CollectionType, collectionId: String, query: DuplicatePageQuery) async throws  -> PlaylistGroupsPage
+    
+    func duplicatePlaylistRemove(collectionType: CollectionType, collectionId: String, revision: String, groups: [PlaylistRemoval], key: String) async throws  -> Job
+    
+    func duplicatePollJob(job: Job) async throws  -> Job
+    
+    func duplicateRemove(groupId: String, revision: String, keeperId: String, removeIds: [String], key: String) async throws  -> Job
+    
+    func duplicateResolve(videoId: String) async throws  -> DuplicateResolution
+    
+    func duplicateRestore(videoId: String, key: String) async throws  -> Job
+    
+    func duplicateScan(channelId: String?, key: String) async throws  -> Job
+    
+    func duplicateTrash(channelId: String?, query: DuplicatePageQuery) async throws  -> TrashPage
+    
+    /**
      * Registers or refreshes this install's push token (`PUT /api/devices/:installId`).
      */
     func deviceRegister(installId: String, registration: PushDeviceRegistration) async throws  -> Bool
@@ -1620,6 +1658,299 @@ open func requestPath(call: PathCall)async throws  -> ApiResponse  {
             completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeApiResponse_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+    /**
+     * Initiates a batch with a fingerprint for each local file. JSON uses the OpenAPI batch
+     * initiate request and response shapes. Paths are read locally in the order of body.videos.
+     */
+open func uploadBatchInitiate(channelId: String?, bodyJson: String, filePaths: [String])async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_upload_batch_initiate(
+                    self.uniffiCloneHandle(),
+                    FfiConverterOptionString.lower(channelId),FfiConverterString.lower(bodyJson),FfiConverterSequenceString.lower(filePaths)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateBulkPreview(channelId: String?, key: String)async throws  -> BulkPreview  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_bulk_preview(
+                    self.uniffiCloneHandle(),
+                    FfiConverterOptionString.lower(channelId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeBulkPreview_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateBulkRemove(previewId: String, key: String)async throws  -> Job  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_bulk_remove(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(previewId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateDismiss(groupId: String, revision: String, key: String)async throws  -> DismissedGroup  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_dismiss(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(groupId),FfiConverterString.lower(revision),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeDismissedGroup_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateFeatures(channelId: String?)async throws  -> DuplicateFeatures  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_features(
+                    self.uniffiCloneHandle(),
+                    FfiConverterOptionString.lower(channelId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeDuplicateFeatures_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateGroup(groupId: String)async throws  -> Group  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_group(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(groupId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeGroup_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateGroups(query: DuplicateGroupsQuery)async throws  -> GroupsPage  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_groups(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeDuplicateGroupsQuery_lower(query)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeGroupsPage_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateJob(jobId: String)async throws  -> Job  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_job(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(jobId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateKeep(groupId: String, revision: String, keeperId: String?, key: String)async throws  -> Group  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_keep(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(groupId),FfiConverterString.lower(revision),FfiConverterOptionString.lower(keeperId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeGroup_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicatePlaylistEntries(collectionType: CollectionType, collectionId: String, query: DuplicatePageQuery)async throws  -> PlaylistGroupsPage  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_playlist_entries(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeCollectionType_lower(collectionType),FfiConverterString.lower(collectionId),FfiConverterTypeDuplicatePageQuery_lower(query)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistGroupsPage_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicatePlaylistRemove(collectionType: CollectionType, collectionId: String, revision: String, groups: [PlaylistRemoval], key: String)async throws  -> Job  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_playlist_remove(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeCollectionType_lower(collectionType),FfiConverterString.lower(collectionId),FfiConverterString.lower(revision),FfiConverterSequenceTypePlaylistRemoval.lower(groups),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicatePollJob(job: Job)async throws  -> Job  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_poll_job(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeJob_lower(job)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateRemove(groupId: String, revision: String, keeperId: String, removeIds: [String], key: String)async throws  -> Job  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_remove(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(groupId),FfiConverterString.lower(revision),FfiConverterString.lower(keeperId),FfiConverterSequenceString.lower(removeIds),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateResolve(videoId: String)async throws  -> DuplicateResolution  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_resolve(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(videoId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeDuplicateResolution_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateRestore(videoId: String, key: String)async throws  -> Job  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_restore(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(videoId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateScan(channelId: String?, key: String)async throws  -> Job  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_scan(
+                    self.uniffiCloneHandle(),
+                    FfiConverterOptionString.lower(channelId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func duplicateTrash(channelId: String?, query: DuplicatePageQuery)async throws  -> TrashPage  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_duplicate_trash(
+                    self.uniffiCloneHandle(),
+                    FfiConverterOptionString.lower(channelId),FfiConverterTypeDuplicatePageQuery_lower(query)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeTrashPage_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
 }
@@ -6537,6 +6868,11 @@ public protocol UploadEngineProtocol: AnyObject, Sendable {
     func enqueueStream(request: UploadRequest, sourceId: String) throws  -> String
     
     /**
+     * Queues a platform stream with its provider's last-modified time in Unix milliseconds.
+     */
+    func enqueueStreamWithLastModified(request: UploadRequest, sourceId: String, lastModifiedMs: Int64) throws  -> String
+    
+    /**
      * Uploads with this SHA-256 (duplicate detection).
      */
     func findByChecksum(sha256: String) throws  -> [UploadInfo]
@@ -6739,6 +7075,20 @@ open func enqueueStream(request: UploadRequest, sourceId: String)throws  -> Stri
             self.uniffiCloneHandle(),
         FfiConverterTypeUploadRequest_lower(request),
         FfiConverterString.lower(sourceId),$0
+    )
+})
+}
+    
+    /**
+     * Queues a platform stream with its provider's last-modified time in Unix milliseconds.
+     */
+open func enqueueStreamWithLastModified(request: UploadRequest, sourceId: String, lastModifiedMs: Int64)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_uploadengine_enqueue_stream_with_last_modified(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeUploadRequest_lower(request),
+        FfiConverterString.lower(sourceId),
+        FfiConverterInt64.lower(lastModifiedMs),$0
     )
 })
 }
@@ -8390,6 +8740,95 @@ public func FfiConverterTypeApiClientConfig_lower(_ value: ApiClientConfig) -> R
 
 
 /**
+ * Localized error metadata. The legacy error field can contain any JSON value.
+ */
+public struct ApiErrorBody: Equatable, Hashable {
+    public var success: Bool
+    public var code: String
+    public var message: String
+    public var lang: ApiErrorLanguage
+    public var action: ApiErrorAction
+    public var retryAfter: UInt64?
+    public var feature: String?
+    public var reference: String?
+    public var errorJson: String?
+    public var jobId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(success: Bool, code: String, message: String, lang: ApiErrorLanguage, action: ApiErrorAction, retryAfter: UInt64?, feature: String?, reference: String?, errorJson: String?, jobId: String?) {
+        self.success = success
+        self.code = code
+        self.message = message
+        self.lang = lang
+        self.action = action
+        self.retryAfter = retryAfter
+        self.feature = feature
+        self.reference = reference
+        self.errorJson = errorJson
+        self.jobId = jobId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ApiErrorBody: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApiErrorBody: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApiErrorBody {
+        return
+            try ApiErrorBody(
+                success: FfiConverterBool.read(from: &buf), 
+                code: FfiConverterString.read(from: &buf), 
+                message: FfiConverterString.read(from: &buf), 
+                lang: FfiConverterTypeApiErrorLanguage.read(from: &buf), 
+                action: FfiConverterTypeApiErrorAction.read(from: &buf), 
+                retryAfter: FfiConverterOptionUInt64.read(from: &buf), 
+                feature: FfiConverterOptionString.read(from: &buf), 
+                reference: FfiConverterOptionString.read(from: &buf), 
+                errorJson: FfiConverterOptionString.read(from: &buf), 
+                jobId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ApiErrorBody, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.success, into: &buf)
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.message, into: &buf)
+        FfiConverterTypeApiErrorLanguage.write(value.lang, into: &buf)
+        FfiConverterTypeApiErrorAction.write(value.action, into: &buf)
+        FfiConverterOptionUInt64.write(value.retryAfter, into: &buf)
+        FfiConverterOptionString.write(value.feature, into: &buf)
+        FfiConverterOptionString.write(value.reference, into: &buf)
+        FfiConverterOptionString.write(value.errorJson, into: &buf)
+        FfiConverterOptionString.write(value.jobId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApiErrorBody_lift(_ buf: RustBuffer) throws -> ApiErrorBody {
+    return try FfiConverterTypeApiErrorBody.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApiErrorBody_lower(_ value: ApiErrorBody) -> RustBuffer {
+    return FfiConverterTypeApiErrorBody.lower(value)
+}
+
+
+/**
  * Static description of an operation.
  */
 public struct ApiOperation: Equatable, Hashable {
@@ -8652,6 +9091,68 @@ public func FfiConverterTypeAuthConfig_lower(_ value: AuthConfig) -> RustBuffer 
 }
 
 
+public struct BulkPreview: Equatable, Hashable {
+    public var previewId: String?
+    public var groupCount: UInt64
+    public var videoCount: UInt64
+    public var expiresAt: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(previewId: String?, groupCount: UInt64, videoCount: UInt64, expiresAt: String?) {
+        self.previewId = previewId
+        self.groupCount = groupCount
+        self.videoCount = videoCount
+        self.expiresAt = expiresAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BulkPreview: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBulkPreview: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BulkPreview {
+        return
+            try BulkPreview(
+                previewId: FfiConverterOptionString.read(from: &buf), 
+                groupCount: FfiConverterUInt64.read(from: &buf), 
+                videoCount: FfiConverterUInt64.read(from: &buf), 
+                expiresAt: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BulkPreview, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.previewId, into: &buf)
+        FfiConverterUInt64.write(value.groupCount, into: &buf)
+        FfiConverterUInt64.write(value.videoCount, into: &buf)
+        FfiConverterOptionString.write(value.expiresAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBulkPreview_lift(_ buf: RustBuffer) throws -> BulkPreview {
+    return try FfiConverterTypeBulkPreview.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBulkPreview_lower(_ value: BulkPreview) -> RustBuffer {
+    return FfiConverterTypeBulkPreview.lower(value)
+}
+
+
 public struct BulkVideoVisibilityUpdate: Equatable, Hashable {
     public var success: Bool
     public var operationId: String?
@@ -8892,6 +9393,284 @@ public func FfiConverterTypeCalendarEventsPage_lower(_ value: CalendarEventsPage
 }
 
 
+public struct DismissedGroup: Equatable, Hashable {
+    public var groupId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(groupId: String) {
+        self.groupId = groupId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DismissedGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDismissedGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DismissedGroup {
+        return
+            try DismissedGroup(
+                groupId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DismissedGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.groupId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDismissedGroup_lift(_ buf: RustBuffer) throws -> DismissedGroup {
+    return try FfiConverterTypeDismissedGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDismissedGroup_lower(_ value: DismissedGroup) -> RustBuffer {
+    return FfiConverterTypeDismissedGroup.lower(value)
+}
+
+
+public struct DuplicateFeatures: Equatable, Hashable {
+    public var duplicates: Bool
+    public var studioDuplicates: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(duplicates: Bool, studioDuplicates: Bool) {
+        self.duplicates = duplicates
+        self.studioDuplicates = studioDuplicates
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicateFeatures: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateFeatures: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateFeatures {
+        return
+            try DuplicateFeatures(
+                duplicates: FfiConverterBool.read(from: &buf), 
+                studioDuplicates: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicateFeatures, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.duplicates, into: &buf)
+        FfiConverterBool.write(value.studioDuplicates, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateFeatures_lift(_ buf: RustBuffer) throws -> DuplicateFeatures {
+    return try FfiConverterTypeDuplicateFeatures.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateFeatures_lower(_ value: DuplicateFeatures) -> RustBuffer {
+    return FfiConverterTypeDuplicateFeatures.lower(value)
+}
+
+
+public struct DuplicateGroupsQuery: Equatable, Hashable {
+    public var channelId: String?
+    public var confidence: Confidence?
+    public var cursor: String?
+    public var limit: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(channelId: String?, confidence: Confidence?, cursor: String?, limit: UInt32?) {
+        self.channelId = channelId
+        self.confidence = confidence
+        self.cursor = cursor
+        self.limit = limit
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicateGroupsQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateGroupsQuery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateGroupsQuery {
+        return
+            try DuplicateGroupsQuery(
+                channelId: FfiConverterOptionString.read(from: &buf), 
+                confidence: FfiConverterOptionTypeConfidence.read(from: &buf), 
+                cursor: FfiConverterOptionString.read(from: &buf), 
+                limit: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicateGroupsQuery, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.channelId, into: &buf)
+        FfiConverterOptionTypeConfidence.write(value.confidence, into: &buf)
+        FfiConverterOptionString.write(value.cursor, into: &buf)
+        FfiConverterOptionUInt32.write(value.limit, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateGroupsQuery_lift(_ buf: RustBuffer) throws -> DuplicateGroupsQuery {
+    return try FfiConverterTypeDuplicateGroupsQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateGroupsQuery_lower(_ value: DuplicateGroupsQuery) -> RustBuffer {
+    return FfiConverterTypeDuplicateGroupsQuery.lower(value)
+}
+
+
+public struct DuplicatePageQuery: Equatable, Hashable {
+    public var cursor: String?
+    public var limit: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(cursor: String?, limit: UInt32?) {
+        self.cursor = cursor
+        self.limit = limit
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicatePageQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicatePageQuery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicatePageQuery {
+        return
+            try DuplicatePageQuery(
+                cursor: FfiConverterOptionString.read(from: &buf), 
+                limit: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicatePageQuery, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.cursor, into: &buf)
+        FfiConverterOptionUInt32.write(value.limit, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicatePageQuery_lift(_ buf: RustBuffer) throws -> DuplicatePageQuery {
+    return try FfiConverterTypeDuplicatePageQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicatePageQuery_lower(_ value: DuplicatePageQuery) -> RustBuffer {
+    return FfiConverterTypeDuplicatePageQuery.lower(value)
+}
+
+
+public struct DuplicateResolution: Equatable, Hashable {
+    public var targetId: String
+    public var format: VideoFormat
+    public var permanent: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(targetId: String, format: VideoFormat, permanent: Bool) {
+        self.targetId = targetId
+        self.format = format
+        self.permanent = permanent
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DuplicateResolution: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateResolution: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateResolution {
+        return
+            try DuplicateResolution(
+                targetId: FfiConverterString.read(from: &buf), 
+                format: FfiConverterTypeVideoFormat.read(from: &buf), 
+                permanent: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DuplicateResolution, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.targetId, into: &buf)
+        FfiConverterTypeVideoFormat.write(value.format, into: &buf)
+        FfiConverterBool.write(value.permanent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateResolution_lift(_ buf: RustBuffer) throws -> DuplicateResolution {
+    return try FfiConverterTypeDuplicateResolution.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateResolution_lower(_ value: DuplicateResolution) -> RustBuffer {
+    return FfiConverterTypeDuplicateResolution.lower(value)
+}
+
+
 public struct EdlIssue: Equatable, Hashable {
     public var code: String
     public var item: String
@@ -9028,6 +9807,322 @@ public func FfiConverterTypeEventsQuery_lift(_ buf: RustBuffer) throws -> Events
 #endif
 public func FfiConverterTypeEventsQuery_lower(_ value: EventsQuery) -> RustBuffer {
     return FfiConverterTypeEventsQuery.lower(value)
+}
+
+
+public struct Group: Equatable, Hashable {
+    public var id: String
+    public var revision: String
+    public var confidence: Confidence
+    public var signals: [Signal]
+    public var suggestedKeeperId: String
+    public var pinnedKeeperId: String?
+    public var keeper: VideoPreview
+    public var channels: [GroupChannel]
+    public var memberCount: UInt64
+    public var crossChannel: Bool
+    public var canRemove: Bool
+    public var members: [VideoSummary]
+    public var matches: [Match]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, revision: String, confidence: Confidence, signals: [Signal], suggestedKeeperId: String, pinnedKeeperId: String?, keeper: VideoPreview, channels: [GroupChannel], memberCount: UInt64, crossChannel: Bool, canRemove: Bool, members: [VideoSummary], matches: [Match]) {
+        self.id = id
+        self.revision = revision
+        self.confidence = confidence
+        self.signals = signals
+        self.suggestedKeeperId = suggestedKeeperId
+        self.pinnedKeeperId = pinnedKeeperId
+        self.keeper = keeper
+        self.channels = channels
+        self.memberCount = memberCount
+        self.crossChannel = crossChannel
+        self.canRemove = canRemove
+        self.members = members
+        self.matches = matches
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Group: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Group {
+        return
+            try Group(
+                id: FfiConverterString.read(from: &buf), 
+                revision: FfiConverterString.read(from: &buf), 
+                confidence: FfiConverterTypeConfidence.read(from: &buf), 
+                signals: FfiConverterSequenceTypeSignal.read(from: &buf), 
+                suggestedKeeperId: FfiConverterString.read(from: &buf), 
+                pinnedKeeperId: FfiConverterOptionString.read(from: &buf), 
+                keeper: FfiConverterTypeVideoPreview.read(from: &buf), 
+                channels: FfiConverterSequenceTypeGroupChannel.read(from: &buf), 
+                memberCount: FfiConverterUInt64.read(from: &buf), 
+                crossChannel: FfiConverterBool.read(from: &buf), 
+                canRemove: FfiConverterBool.read(from: &buf), 
+                members: FfiConverterSequenceTypeVideoSummary.read(from: &buf), 
+                matches: FfiConverterSequenceTypeMatch.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Group, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.revision, into: &buf)
+        FfiConverterTypeConfidence.write(value.confidence, into: &buf)
+        FfiConverterSequenceTypeSignal.write(value.signals, into: &buf)
+        FfiConverterString.write(value.suggestedKeeperId, into: &buf)
+        FfiConverterOptionString.write(value.pinnedKeeperId, into: &buf)
+        FfiConverterTypeVideoPreview.write(value.keeper, into: &buf)
+        FfiConverterSequenceTypeGroupChannel.write(value.channels, into: &buf)
+        FfiConverterUInt64.write(value.memberCount, into: &buf)
+        FfiConverterBool.write(value.crossChannel, into: &buf)
+        FfiConverterBool.write(value.canRemove, into: &buf)
+        FfiConverterSequenceTypeVideoSummary.write(value.members, into: &buf)
+        FfiConverterSequenceTypeMatch.write(value.matches, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroup_lift(_ buf: RustBuffer) throws -> Group {
+    return try FfiConverterTypeGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroup_lower(_ value: Group) -> RustBuffer {
+    return FfiConverterTypeGroup.lower(value)
+}
+
+
+public struct GroupChannel: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var nameEn: String?
+    public var nameAr: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, nameEn: String?, nameAr: String?) {
+        self.id = id
+        self.name = name
+        self.nameEn = nameEn
+        self.nameAr = nameAr
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GroupChannel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroupChannel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GroupChannel {
+        return
+            try GroupChannel(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                nameEn: FfiConverterOptionString.read(from: &buf), 
+                nameAr: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GroupChannel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.nameEn, into: &buf)
+        FfiConverterOptionString.write(value.nameAr, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupChannel_lift(_ buf: RustBuffer) throws -> GroupChannel {
+    return try FfiConverterTypeGroupChannel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupChannel_lower(_ value: GroupChannel) -> RustBuffer {
+    return FfiConverterTypeGroupChannel.lower(value)
+}
+
+
+public struct GroupSummary: Equatable, Hashable {
+    public var id: String
+    public var revision: String
+    public var confidence: Confidence
+    public var signals: [Signal]
+    public var suggestedKeeperId: String
+    public var pinnedKeeperId: String?
+    public var keeper: VideoPreview
+    public var channels: [GroupChannel]
+    public var memberCount: UInt64
+    public var crossChannel: Bool
+    public var canRemove: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, revision: String, confidence: Confidence, signals: [Signal], suggestedKeeperId: String, pinnedKeeperId: String?, keeper: VideoPreview, channels: [GroupChannel], memberCount: UInt64, crossChannel: Bool, canRemove: Bool) {
+        self.id = id
+        self.revision = revision
+        self.confidence = confidence
+        self.signals = signals
+        self.suggestedKeeperId = suggestedKeeperId
+        self.pinnedKeeperId = pinnedKeeperId
+        self.keeper = keeper
+        self.channels = channels
+        self.memberCount = memberCount
+        self.crossChannel = crossChannel
+        self.canRemove = canRemove
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GroupSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroupSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GroupSummary {
+        return
+            try GroupSummary(
+                id: FfiConverterString.read(from: &buf), 
+                revision: FfiConverterString.read(from: &buf), 
+                confidence: FfiConverterTypeConfidence.read(from: &buf), 
+                signals: FfiConverterSequenceTypeSignal.read(from: &buf), 
+                suggestedKeeperId: FfiConverterString.read(from: &buf), 
+                pinnedKeeperId: FfiConverterOptionString.read(from: &buf), 
+                keeper: FfiConverterTypeVideoPreview.read(from: &buf), 
+                channels: FfiConverterSequenceTypeGroupChannel.read(from: &buf), 
+                memberCount: FfiConverterUInt64.read(from: &buf), 
+                crossChannel: FfiConverterBool.read(from: &buf), 
+                canRemove: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GroupSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.revision, into: &buf)
+        FfiConverterTypeConfidence.write(value.confidence, into: &buf)
+        FfiConverterSequenceTypeSignal.write(value.signals, into: &buf)
+        FfiConverterString.write(value.suggestedKeeperId, into: &buf)
+        FfiConverterOptionString.write(value.pinnedKeeperId, into: &buf)
+        FfiConverterTypeVideoPreview.write(value.keeper, into: &buf)
+        FfiConverterSequenceTypeGroupChannel.write(value.channels, into: &buf)
+        FfiConverterUInt64.write(value.memberCount, into: &buf)
+        FfiConverterBool.write(value.crossChannel, into: &buf)
+        FfiConverterBool.write(value.canRemove, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupSummary_lift(_ buf: RustBuffer) throws -> GroupSummary {
+    return try FfiConverterTypeGroupSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupSummary_lower(_ value: GroupSummary) -> RustBuffer {
+    return FfiConverterTypeGroupSummary.lower(value)
+}
+
+
+public struct GroupsPage: Equatable, Hashable {
+    public var items: [GroupSummary]
+    public var nextCursor: String?
+    public var lastScannedAt: String?
+    public var activeJobs: [Job]
+    public var canBulkRemove: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(items: [GroupSummary], nextCursor: String?, lastScannedAt: String?, activeJobs: [Job], canBulkRemove: Bool) {
+        self.items = items
+        self.nextCursor = nextCursor
+        self.lastScannedAt = lastScannedAt
+        self.activeJobs = activeJobs
+        self.canBulkRemove = canBulkRemove
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GroupsPage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroupsPage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GroupsPage {
+        return
+            try GroupsPage(
+                items: FfiConverterSequenceTypeGroupSummary.read(from: &buf), 
+                nextCursor: FfiConverterOptionString.read(from: &buf), 
+                lastScannedAt: FfiConverterOptionString.read(from: &buf), 
+                activeJobs: FfiConverterSequenceTypeJob.read(from: &buf), 
+                canBulkRemove: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GroupsPage, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeGroupSummary.write(value.items, into: &buf)
+        FfiConverterOptionString.write(value.nextCursor, into: &buf)
+        FfiConverterOptionString.write(value.lastScannedAt, into: &buf)
+        FfiConverterSequenceTypeJob.write(value.activeJobs, into: &buf)
+        FfiConverterBool.write(value.canBulkRemove, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupsPage_lift(_ buf: RustBuffer) throws -> GroupsPage {
+    return try FfiConverterTypeGroupsPage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupsPage_lower(_ value: GroupsPage) -> RustBuffer {
+    return FfiConverterTypeGroupsPage.lower(value)
 }
 
 
@@ -9244,6 +10339,154 @@ public func FfiConverterTypeHlsRung_lower(_ value: HlsRung) -> RustBuffer {
 }
 
 
+public struct Job: Equatable, Hashable {
+    public var id: String
+    public var kind: JobKind
+    public var status: JobStatus
+    public var channelId: String?
+    public var targetId: String?
+    public var createdAt: String
+    public var startedAt: String?
+    public var finishedAt: String?
+    public var processed: UInt64
+    public var total: UInt64?
+    public var attempt: UInt64
+    public var error: JobError?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, kind: JobKind, status: JobStatus, channelId: String?, targetId: String?, createdAt: String, startedAt: String?, finishedAt: String?, processed: UInt64, total: UInt64?, attempt: UInt64, error: JobError?) {
+        self.id = id
+        self.kind = kind
+        self.status = status
+        self.channelId = channelId
+        self.targetId = targetId
+        self.createdAt = createdAt
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.processed = processed
+        self.total = total
+        self.attempt = attempt
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Job: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJob: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Job {
+        return
+            try Job(
+                id: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeJobKind.read(from: &buf), 
+                status: FfiConverterTypeJobStatus.read(from: &buf), 
+                channelId: FfiConverterOptionString.read(from: &buf), 
+                targetId: FfiConverterOptionString.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                startedAt: FfiConverterOptionString.read(from: &buf), 
+                finishedAt: FfiConverterOptionString.read(from: &buf), 
+                processed: FfiConverterUInt64.read(from: &buf), 
+                total: FfiConverterOptionUInt64.read(from: &buf), 
+                attempt: FfiConverterUInt64.read(from: &buf), 
+                error: FfiConverterOptionTypeJobError.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Job, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeJobKind.write(value.kind, into: &buf)
+        FfiConverterTypeJobStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.channelId, into: &buf)
+        FfiConverterOptionString.write(value.targetId, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.startedAt, into: &buf)
+        FfiConverterOptionString.write(value.finishedAt, into: &buf)
+        FfiConverterUInt64.write(value.processed, into: &buf)
+        FfiConverterOptionUInt64.write(value.total, into: &buf)
+        FfiConverterUInt64.write(value.attempt, into: &buf)
+        FfiConverterOptionTypeJobError.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJob_lift(_ buf: RustBuffer) throws -> Job {
+    return try FfiConverterTypeJob.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJob_lower(_ value: Job) -> RustBuffer {
+    return FfiConverterTypeJob.lower(value)
+}
+
+
+public struct JobError: Equatable, Hashable {
+    public var code: String
+    public var message: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, message: String) {
+        self.code = code
+        self.message = message
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension JobError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJobError: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> JobError {
+        return
+            try JobError(
+                code: FfiConverterString.read(from: &buf), 
+                message: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: JobError, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.message, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJobError_lift(_ buf: RustBuffer) throws -> JobError {
+    return try FfiConverterTypeJobError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJobError_lower(_ value: JobError) -> RustBuffer {
+    return FfiConverterTypeJobError.lower(value)
+}
+
+
 /**
  * Open `url` in ASWebAuthenticationSession / Custom Tabs / the system browser.
  */
@@ -9422,6 +10665,68 @@ public func FfiConverterTypeManifestCheck_lift(_ buf: RustBuffer) throws -> Mani
 #endif
 public func FfiConverterTypeManifestCheck_lower(_ value: ManifestCheck) -> RustBuffer {
     return FfiConverterTypeManifestCheck.lower(value)
+}
+
+
+public struct Match: Equatable, Hashable {
+    public var leftId: String
+    public var rightId: String
+    public var confidence: Confidence
+    public var signals: [Signal]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(leftId: String, rightId: String, confidence: Confidence, signals: [Signal]) {
+        self.leftId = leftId
+        self.rightId = rightId
+        self.confidence = confidence
+        self.signals = signals
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Match: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMatch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Match {
+        return
+            try Match(
+                leftId: FfiConverterString.read(from: &buf), 
+                rightId: FfiConverterString.read(from: &buf), 
+                confidence: FfiConverterTypeConfidence.read(from: &buf), 
+                signals: FfiConverterSequenceTypeSignal.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Match, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.leftId, into: &buf)
+        FfiConverterString.write(value.rightId, into: &buf)
+        FfiConverterTypeConfidence.write(value.confidence, into: &buf)
+        FfiConverterSequenceTypeSignal.write(value.signals, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMatch_lift(_ buf: RustBuffer) throws -> Match {
+    return try FfiConverterTypeMatch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMatch_lower(_ value: Match) -> RustBuffer {
+    return FfiConverterTypeMatch.lower(value)
 }
 
 
@@ -11536,6 +12841,192 @@ public func FfiConverterTypePlaylist_lower(_ value: Playlist) -> RustBuffer {
 }
 
 
+public struct PlaylistEntry: Equatable, Hashable {
+    public var id: String
+    public var position: UInt64
+    public var addedAt: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, position: UInt64, addedAt: String?) {
+        self.id = id
+        self.position = position
+        self.addedAt = addedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistEntry {
+        return
+            try PlaylistEntry(
+                id: FfiConverterString.read(from: &buf), 
+                position: FfiConverterUInt64.read(from: &buf), 
+                addedAt: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterUInt64.write(value.position, into: &buf)
+        FfiConverterOptionString.write(value.addedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistEntry_lift(_ buf: RustBuffer) throws -> PlaylistEntry {
+    return try FfiConverterTypePlaylistEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistEntry_lower(_ value: PlaylistEntry) -> RustBuffer {
+    return FfiConverterTypePlaylistEntry.lower(value)
+}
+
+
+public struct PlaylistGroup: Equatable, Hashable {
+    public var videoId: String
+    public var available: Bool
+    public var video: VideoPreview?
+    public var suggestedKeeperEntryId: String
+    public var entries: [PlaylistEntry]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(videoId: String, available: Bool, video: VideoPreview?, suggestedKeeperEntryId: String, entries: [PlaylistEntry]) {
+        self.videoId = videoId
+        self.available = available
+        self.video = video
+        self.suggestedKeeperEntryId = suggestedKeeperEntryId
+        self.entries = entries
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistGroup {
+        return
+            try PlaylistGroup(
+                videoId: FfiConverterString.read(from: &buf), 
+                available: FfiConverterBool.read(from: &buf), 
+                video: FfiConverterOptionTypeVideoPreview.read(from: &buf), 
+                suggestedKeeperEntryId: FfiConverterString.read(from: &buf), 
+                entries: FfiConverterSequenceTypePlaylistEntry.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.videoId, into: &buf)
+        FfiConverterBool.write(value.available, into: &buf)
+        FfiConverterOptionTypeVideoPreview.write(value.video, into: &buf)
+        FfiConverterString.write(value.suggestedKeeperEntryId, into: &buf)
+        FfiConverterSequenceTypePlaylistEntry.write(value.entries, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistGroup_lift(_ buf: RustBuffer) throws -> PlaylistGroup {
+    return try FfiConverterTypePlaylistGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistGroup_lower(_ value: PlaylistGroup) -> RustBuffer {
+    return FfiConverterTypePlaylistGroup.lower(value)
+}
+
+
+public struct PlaylistGroupsPage: Equatable, Hashable {
+    public var items: [PlaylistGroup]
+    public var revision: String
+    public var nextCursor: String?
+    public var activeJobs: [Job]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(items: [PlaylistGroup], revision: String, nextCursor: String?, activeJobs: [Job]) {
+        self.items = items
+        self.revision = revision
+        self.nextCursor = nextCursor
+        self.activeJobs = activeJobs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistGroupsPage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistGroupsPage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistGroupsPage {
+        return
+            try PlaylistGroupsPage(
+                items: FfiConverterSequenceTypePlaylistGroup.read(from: &buf), 
+                revision: FfiConverterString.read(from: &buf), 
+                nextCursor: FfiConverterOptionString.read(from: &buf), 
+                activeJobs: FfiConverterSequenceTypeJob.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistGroupsPage, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePlaylistGroup.write(value.items, into: &buf)
+        FfiConverterString.write(value.revision, into: &buf)
+        FfiConverterOptionString.write(value.nextCursor, into: &buf)
+        FfiConverterSequenceTypeJob.write(value.activeJobs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistGroupsPage_lift(_ buf: RustBuffer) throws -> PlaylistGroupsPage {
+    return try FfiConverterTypePlaylistGroupsPage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistGroupsPage_lower(_ value: PlaylistGroupsPage) -> RustBuffer {
+    return FfiConverterTypePlaylistGroupsPage.lower(value)
+}
+
+
 /**
  * Metadata to set on create or update. Updates leave omitted maps alone and clear maps sent as empty.
  * On create, a non-empty English or Arabic name can supply the title.
@@ -11755,6 +13246,64 @@ public func FfiConverterTypePlaylistQuery_lift(_ buf: RustBuffer) throws -> Play
 #endif
 public func FfiConverterTypePlaylistQuery_lower(_ value: PlaylistQuery) -> RustBuffer {
     return FfiConverterTypePlaylistQuery.lower(value)
+}
+
+
+public struct PlaylistRemoval: Equatable, Hashable {
+    public var videoId: String
+    public var keeperEntryId: String
+    public var removeEntryIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(videoId: String, keeperEntryId: String, removeEntryIds: [String]) {
+        self.videoId = videoId
+        self.keeperEntryId = keeperEntryId
+        self.removeEntryIds = removeEntryIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistRemoval: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistRemoval: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistRemoval {
+        return
+            try PlaylistRemoval(
+                videoId: FfiConverterString.read(from: &buf), 
+                keeperEntryId: FfiConverterString.read(from: &buf), 
+                removeEntryIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistRemoval, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.videoId, into: &buf)
+        FfiConverterString.write(value.keeperEntryId, into: &buf)
+        FfiConverterSequenceString.write(value.removeEntryIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistRemoval_lift(_ buf: RustBuffer) throws -> PlaylistRemoval {
+    return try FfiConverterTypePlaylistRemoval.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistRemoval_lower(_ value: PlaylistRemoval) -> RustBuffer {
+    return FfiConverterTypePlaylistRemoval.lower(value)
 }
 
 
@@ -14056,6 +15605,146 @@ public func FfiConverterTypeTranscriptionDevice_lower(_ value: TranscriptionDevi
 }
 
 
+public struct TrashItem: Equatable, Hashable {
+    public var video: VideoSummary
+    public var keeperId: String
+    public var keeperTitle: String?
+    public var keeperTitleEn: String?
+    public var keeperTitleAr: String?
+    public var keeperDeleted: Bool
+    public var removedAt: String
+    public var restorableUntil: String
+    public var canRestore: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(video: VideoSummary, keeperId: String, keeperTitle: String?, keeperTitleEn: String?, keeperTitleAr: String?, keeperDeleted: Bool, removedAt: String, restorableUntil: String, canRestore: Bool) {
+        self.video = video
+        self.keeperId = keeperId
+        self.keeperTitle = keeperTitle
+        self.keeperTitleEn = keeperTitleEn
+        self.keeperTitleAr = keeperTitleAr
+        self.keeperDeleted = keeperDeleted
+        self.removedAt = removedAt
+        self.restorableUntil = restorableUntil
+        self.canRestore = canRestore
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TrashItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTrashItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TrashItem {
+        return
+            try TrashItem(
+                video: FfiConverterTypeVideoSummary.read(from: &buf), 
+                keeperId: FfiConverterString.read(from: &buf), 
+                keeperTitle: FfiConverterOptionString.read(from: &buf), 
+                keeperTitleEn: FfiConverterOptionString.read(from: &buf), 
+                keeperTitleAr: FfiConverterOptionString.read(from: &buf), 
+                keeperDeleted: FfiConverterBool.read(from: &buf), 
+                removedAt: FfiConverterString.read(from: &buf), 
+                restorableUntil: FfiConverterString.read(from: &buf), 
+                canRestore: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TrashItem, into buf: inout [UInt8]) {
+        FfiConverterTypeVideoSummary.write(value.video, into: &buf)
+        FfiConverterString.write(value.keeperId, into: &buf)
+        FfiConverterOptionString.write(value.keeperTitle, into: &buf)
+        FfiConverterOptionString.write(value.keeperTitleEn, into: &buf)
+        FfiConverterOptionString.write(value.keeperTitleAr, into: &buf)
+        FfiConverterBool.write(value.keeperDeleted, into: &buf)
+        FfiConverterString.write(value.removedAt, into: &buf)
+        FfiConverterString.write(value.restorableUntil, into: &buf)
+        FfiConverterBool.write(value.canRestore, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrashItem_lift(_ buf: RustBuffer) throws -> TrashItem {
+    return try FfiConverterTypeTrashItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrashItem_lower(_ value: TrashItem) -> RustBuffer {
+    return FfiConverterTypeTrashItem.lower(value)
+}
+
+
+public struct TrashPage: Equatable, Hashable {
+    public var items: [TrashItem]
+    public var nextCursor: String?
+    public var activeJobs: [Job]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(items: [TrashItem], nextCursor: String?, activeJobs: [Job]) {
+        self.items = items
+        self.nextCursor = nextCursor
+        self.activeJobs = activeJobs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TrashPage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTrashPage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TrashPage {
+        return
+            try TrashPage(
+                items: FfiConverterSequenceTypeTrashItem.read(from: &buf), 
+                nextCursor: FfiConverterOptionString.read(from: &buf), 
+                activeJobs: FfiConverterSequenceTypeJob.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TrashPage, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeTrashItem.write(value.items, into: &buf)
+        FfiConverterOptionString.write(value.nextCursor, into: &buf)
+        FfiConverterSequenceTypeJob.write(value.activeJobs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrashPage_lift(_ buf: RustBuffer) throws -> TrashPage {
+    return try FfiConverterTypeTrashPage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrashPage_lower(_ value: TrashPage) -> RustBuffer {
+    return FfiConverterTypeTrashPage.lower(value)
+}
+
+
 public struct UpdatePrompt: Equatable, Hashable {
     public var kind: UpdatePromptKind
     public var version: String?
@@ -14594,6 +16283,272 @@ public func FfiConverterTypeVerifiedRelease_lower(_ value: VerifiedRelease) -> R
 }
 
 
+public struct VideoPlaylist: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var titleEn: String?
+    public var titleAr: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, titleEn: String?, titleAr: String?) {
+        self.id = id
+        self.title = title
+        self.titleEn = titleEn
+        self.titleAr = titleAr
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VideoPlaylist: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoPlaylist: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoPlaylist {
+        return
+            try VideoPlaylist(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                titleEn: FfiConverterOptionString.read(from: &buf), 
+                titleAr: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VideoPlaylist, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.titleEn, into: &buf)
+        FfiConverterOptionString.write(value.titleAr, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoPlaylist_lift(_ buf: RustBuffer) throws -> VideoPlaylist {
+    return try FfiConverterTypeVideoPlaylist.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoPlaylist_lower(_ value: VideoPlaylist) -> RustBuffer {
+    return FfiConverterTypeVideoPlaylist.lower(value)
+}
+
+
+public struct VideoPreview: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var titleEn: String?
+    public var titleAr: String?
+    public var thumbnailUrl: String?
+    public var durationSeconds: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, titleEn: String?, titleAr: String?, thumbnailUrl: String?, durationSeconds: Double?) {
+        self.id = id
+        self.title = title
+        self.titleEn = titleEn
+        self.titleAr = titleAr
+        self.thumbnailUrl = thumbnailUrl
+        self.durationSeconds = durationSeconds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VideoPreview: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoPreview: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoPreview {
+        return
+            try VideoPreview(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                titleEn: FfiConverterOptionString.read(from: &buf), 
+                titleAr: FfiConverterOptionString.read(from: &buf), 
+                thumbnailUrl: FfiConverterOptionString.read(from: &buf), 
+                durationSeconds: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VideoPreview, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.titleEn, into: &buf)
+        FfiConverterOptionString.write(value.titleAr, into: &buf)
+        FfiConverterOptionString.write(value.thumbnailUrl, into: &buf)
+        FfiConverterOptionDouble.write(value.durationSeconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoPreview_lift(_ buf: RustBuffer) throws -> VideoPreview {
+    return try FfiConverterTypeVideoPreview.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoPreview_lower(_ value: VideoPreview) -> RustBuffer {
+    return FfiConverterTypeVideoPreview.lower(value)
+}
+
+
+public struct VideoSummary: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var titleEn: String?
+    public var titleAr: String?
+    public var thumbnailUrl: String?
+    public var durationSeconds: Double?
+    public var channelId: String
+    public var channelName: String
+    public var channelNameEn: String?
+    public var channelNameAr: String?
+    public var format: VideoFormat
+    public var sizeBytes: UInt64?
+    public var views: UInt64
+    public var uploadedAt: String
+    public var publishedAt: String?
+    public var visibility: DuplicateVisibility
+    public var isDraft: Bool
+    public var scheduledPublishAt: String?
+    public var hasChapters: Bool
+    public var canRemove: Bool
+    public var captionLanguages: [String]
+    public var playlists: [VideoPlaylist]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, titleEn: String?, titleAr: String?, thumbnailUrl: String?, durationSeconds: Double?, channelId: String, channelName: String, channelNameEn: String?, channelNameAr: String?, format: VideoFormat, sizeBytes: UInt64?, views: UInt64, uploadedAt: String, publishedAt: String?, visibility: DuplicateVisibility, isDraft: Bool, scheduledPublishAt: String?, hasChapters: Bool, canRemove: Bool, captionLanguages: [String], playlists: [VideoPlaylist]) {
+        self.id = id
+        self.title = title
+        self.titleEn = titleEn
+        self.titleAr = titleAr
+        self.thumbnailUrl = thumbnailUrl
+        self.durationSeconds = durationSeconds
+        self.channelId = channelId
+        self.channelName = channelName
+        self.channelNameEn = channelNameEn
+        self.channelNameAr = channelNameAr
+        self.format = format
+        self.sizeBytes = sizeBytes
+        self.views = views
+        self.uploadedAt = uploadedAt
+        self.publishedAt = publishedAt
+        self.visibility = visibility
+        self.isDraft = isDraft
+        self.scheduledPublishAt = scheduledPublishAt
+        self.hasChapters = hasChapters
+        self.canRemove = canRemove
+        self.captionLanguages = captionLanguages
+        self.playlists = playlists
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VideoSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoSummary {
+        return
+            try VideoSummary(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                titleEn: FfiConverterOptionString.read(from: &buf), 
+                titleAr: FfiConverterOptionString.read(from: &buf), 
+                thumbnailUrl: FfiConverterOptionString.read(from: &buf), 
+                durationSeconds: FfiConverterOptionDouble.read(from: &buf), 
+                channelId: FfiConverterString.read(from: &buf), 
+                channelName: FfiConverterString.read(from: &buf), 
+                channelNameEn: FfiConverterOptionString.read(from: &buf), 
+                channelNameAr: FfiConverterOptionString.read(from: &buf), 
+                format: FfiConverterTypeVideoFormat.read(from: &buf), 
+                sizeBytes: FfiConverterOptionUInt64.read(from: &buf), 
+                views: FfiConverterUInt64.read(from: &buf), 
+                uploadedAt: FfiConverterString.read(from: &buf), 
+                publishedAt: FfiConverterOptionString.read(from: &buf), 
+                visibility: FfiConverterTypeDuplicateVisibility.read(from: &buf), 
+                isDraft: FfiConverterBool.read(from: &buf), 
+                scheduledPublishAt: FfiConverterOptionString.read(from: &buf), 
+                hasChapters: FfiConverterBool.read(from: &buf), 
+                canRemove: FfiConverterBool.read(from: &buf), 
+                captionLanguages: FfiConverterSequenceString.read(from: &buf), 
+                playlists: FfiConverterSequenceTypeVideoPlaylist.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VideoSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.titleEn, into: &buf)
+        FfiConverterOptionString.write(value.titleAr, into: &buf)
+        FfiConverterOptionString.write(value.thumbnailUrl, into: &buf)
+        FfiConverterOptionDouble.write(value.durationSeconds, into: &buf)
+        FfiConverterString.write(value.channelId, into: &buf)
+        FfiConverterString.write(value.channelName, into: &buf)
+        FfiConverterOptionString.write(value.channelNameEn, into: &buf)
+        FfiConverterOptionString.write(value.channelNameAr, into: &buf)
+        FfiConverterTypeVideoFormat.write(value.format, into: &buf)
+        FfiConverterOptionUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt64.write(value.views, into: &buf)
+        FfiConverterString.write(value.uploadedAt, into: &buf)
+        FfiConverterOptionString.write(value.publishedAt, into: &buf)
+        FfiConverterTypeDuplicateVisibility.write(value.visibility, into: &buf)
+        FfiConverterBool.write(value.isDraft, into: &buf)
+        FfiConverterOptionString.write(value.scheduledPublishAt, into: &buf)
+        FfiConverterBool.write(value.hasChapters, into: &buf)
+        FfiConverterBool.write(value.canRemove, into: &buf)
+        FfiConverterSequenceString.write(value.captionLanguages, into: &buf)
+        FfiConverterSequenceTypeVideoPlaylist.write(value.playlists, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoSummary_lift(_ buf: RustBuffer) throws -> VideoSummary {
+    return try FfiConverterTypeVideoSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoSummary_lower(_ value: VideoSummary) -> RustBuffer {
+    return FfiConverterTypeVideoSummary.lower(value)
+}
+
+
 public struct VideoVisibilityUpdate: Equatable, Hashable {
     public var videoId: String
     public var success: Bool
@@ -15099,6 +17054,175 @@ public func FfiConverterTypeAgentRpcKind_lower(_ value: AgentRpcKind) -> RustBuf
 }
 
 
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum ApiErrorAction: Equatable, Hashable {
+    
+    case retry
+    case signIn
+    case updateApp
+    case contactSupport
+    case none
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ApiErrorAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApiErrorAction: FfiConverterRustBuffer {
+    typealias SwiftType = ApiErrorAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApiErrorAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .retry
+        
+        case 2: return .signIn
+        
+        case 3: return .updateApp
+        
+        case 4: return .contactSupport
+        
+        case 5: return .none
+        
+        case 6: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ApiErrorAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .retry:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .signIn:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .updateApp:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .contactSupport:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .none:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApiErrorAction_lift(_ buf: RustBuffer) throws -> ApiErrorAction {
+    return try FfiConverterTypeApiErrorAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApiErrorAction_lower(_ value: ApiErrorAction) -> RustBuffer {
+    return FfiConverterTypeApiErrorAction.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum ApiErrorLanguage: Equatable, Hashable {
+    
+    case en
+    case ar
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ApiErrorLanguage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApiErrorLanguage: FfiConverterRustBuffer {
+    typealias SwiftType = ApiErrorLanguage
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApiErrorLanguage {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .en
+        
+        case 2: return .ar
+        
+        case 3: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ApiErrorLanguage, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .en:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ar:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApiErrorLanguage_lift(_ buf: RustBuffer) throws -> ApiErrorLanguage {
+    return try FfiConverterTypeApiErrorLanguage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApiErrorLanguage_lower(_ value: ApiErrorLanguage) -> RustBuffer {
+    return FfiConverterTypeApiErrorLanguage.lower(value)
+}
+
+
 
 /**
  * Errors thrown to Swift (`AunError`), Kotlin (`AunException`) and C# (`AunException`).
@@ -15111,6 +17235,8 @@ public enum AunError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErro
     )
     case Offline
     case Http(status: UInt16, code: String?, detail: String
+    )
+    case Api(status: UInt16, body: BoxedApiErrorBody
     )
     case Unauthorized(code: String?, detail: String
     )
@@ -15171,40 +17297,44 @@ public struct FfiConverterTypeAunError: FfiConverterRustBuffer {
             code: try FfiConverterOptionString.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 4: return .Unauthorized(
+        case 4: return .Api(
+            status: try FfiConverterUInt16.read(from: &buf), 
+            body: try FfiConverterTypeBoxedApiErrorBody.read(from: &buf)
+            )
+        case 5: return .Unauthorized(
             code: try FfiConverterOptionString.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 5: return .Forbidden(
+        case 6: return .Forbidden(
             code: try FfiConverterOptionString.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 6: return .NotFound(
+        case 7: return .NotFound(
             code: try FfiConverterOptionString.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 7: return .Conflict(
+        case 8: return .Conflict(
             code: try FfiConverterOptionString.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 8: return .RateLimited(
+        case 9: return .RateLimited(
             retryAfterMs: try FfiConverterOptionUInt64.read(from: &buf)
             )
-        case 9: return .InvalidInput(
+        case 10: return .InvalidInput(
             code: try FfiConverterOptionString.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 10: return .Storage(
+        case 11: return .Storage(
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 11: return .Platform(
+        case 12: return .Platform(
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 12: return .Unsupported(
+        case 13: return .Unsupported(
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 13: return .Cancelled
-        case 14: return .Internal(
+        case 14: return .Cancelled
+        case 15: return .Internal(
             detail: try FfiConverterString.read(from: &buf)
             )
 
@@ -15235,62 +17365,68 @@ public struct FfiConverterTypeAunError: FfiConverterRustBuffer {
             FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Unauthorized(code,detail):
+        case let .Api(status,body):
             writeInt(&buf, Int32(4))
-            FfiConverterOptionString.write(code, into: &buf)
-            FfiConverterString.write(detail, into: &buf)
+            FfiConverterUInt16.write(status, into: &buf)
+            FfiConverterTypeBoxedApiErrorBody.write(body, into: &buf)
             
         
-        case let .Forbidden(code,detail):
+        case let .Unauthorized(code,detail):
             writeInt(&buf, Int32(5))
             FfiConverterOptionString.write(code, into: &buf)
             FfiConverterString.write(detail, into: &buf)
             
         
-        case let .NotFound(code,detail):
+        case let .Forbidden(code,detail):
             writeInt(&buf, Int32(6))
             FfiConverterOptionString.write(code, into: &buf)
             FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Conflict(code,detail):
+        case let .NotFound(code,detail):
             writeInt(&buf, Int32(7))
             FfiConverterOptionString.write(code, into: &buf)
             FfiConverterString.write(detail, into: &buf)
             
         
-        case let .RateLimited(retryAfterMs):
+        case let .Conflict(code,detail):
             writeInt(&buf, Int32(8))
+            FfiConverterOptionString.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .RateLimited(retryAfterMs):
+            writeInt(&buf, Int32(9))
             FfiConverterOptionUInt64.write(retryAfterMs, into: &buf)
             
         
         case let .InvalidInput(code,detail):
-            writeInt(&buf, Int32(9))
+            writeInt(&buf, Int32(10))
             FfiConverterOptionString.write(code, into: &buf)
             FfiConverterString.write(detail, into: &buf)
             
         
         case let .Storage(detail):
-            writeInt(&buf, Int32(10))
-            FfiConverterString.write(detail, into: &buf)
-            
-        
-        case let .Platform(detail):
             writeInt(&buf, Int32(11))
             FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Unsupported(detail):
+        case let .Platform(detail):
             writeInt(&buf, Int32(12))
             FfiConverterString.write(detail, into: &buf)
             
         
-        case .Cancelled:
+        case let .Unsupported(detail):
             writeInt(&buf, Int32(13))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case .Cancelled:
+            writeInt(&buf, Int32(14))
         
         
         case let .Internal(detail):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(detail, into: &buf)
             
         }
@@ -15407,6 +17543,249 @@ public func FfiConverterTypeAuthEvent_lower(_ value: AuthEvent) -> RustBuffer {
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum CollectionType: Equatable, Hashable {
+    
+    case channel
+    case personal
+    case watchLater
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CollectionType: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCollectionType: FfiConverterRustBuffer {
+    typealias SwiftType = CollectionType
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CollectionType {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .channel
+        
+        case 2: return .personal
+        
+        case 3: return .watchLater
+        
+        case 4: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CollectionType, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .channel:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .personal:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .watchLater:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCollectionType_lift(_ buf: RustBuffer) throws -> CollectionType {
+    return try FfiConverterTypeCollectionType.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCollectionType_lower(_ value: CollectionType) -> RustBuffer {
+    return FfiConverterTypeCollectionType.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum Confidence: Equatable, Hashable {
+    
+    case exact
+    case likely
+    case possible
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Confidence: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConfidence: FfiConverterRustBuffer {
+    typealias SwiftType = Confidence
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Confidence {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .exact
+        
+        case 2: return .likely
+        
+        case 3: return .possible
+        
+        case 4: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Confidence, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .exact:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .likely:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .possible:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConfidence_lift(_ buf: RustBuffer) throws -> Confidence {
+    return try FfiConverterTypeConfidence.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConfidence_lower(_ value: Confidence) -> RustBuffer {
+    return FfiConverterTypeConfidence.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum DuplicateVisibility: Equatable, Hashable {
+    
+    case `public`
+    case unlisted
+    case `private`
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DuplicateVisibility: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDuplicateVisibility: FfiConverterRustBuffer {
+    typealias SwiftType = DuplicateVisibility
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DuplicateVisibility {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`public`
+        
+        case 2: return .unlisted
+        
+        case 3: return .`private`
+        
+        case 4: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DuplicateVisibility, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .`public`:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unlisted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .`private`:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateVisibility_lift(_ buf: RustBuffer) throws -> DuplicateVisibility {
+    return try FfiConverterTypeDuplicateVisibility.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDuplicateVisibility_lower(_ value: DuplicateVisibility) -> RustBuffer {
+    return FfiConverterTypeDuplicateVisibility.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Which tracks one packaged rendition carries (see [`hls_package_rendition`]).
  */
@@ -15488,6 +17867,203 @@ public func FfiConverterTypeHlsTracks_lift(_ buf: RustBuffer) throws -> HlsTrack
 #endif
 public func FfiConverterTypeHlsTracks_lower(_ value: HlsTracks) -> RustBuffer {
     return FfiConverterTypeHlsTracks.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum JobKind: Equatable, Hashable {
+    
+    case scan
+    case remove
+    case bulkRemove
+    case playlistRemove
+    case restore
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension JobKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJobKind: FfiConverterRustBuffer {
+    typealias SwiftType = JobKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> JobKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .scan
+        
+        case 2: return .remove
+        
+        case 3: return .bulkRemove
+        
+        case 4: return .playlistRemove
+        
+        case 5: return .restore
+        
+        case 6: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: JobKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .scan:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .remove:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .bulkRemove:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .playlistRemove:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .restore:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJobKind_lift(_ buf: RustBuffer) throws -> JobKind {
+    return try FfiConverterTypeJobKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJobKind_lower(_ value: JobKind) -> RustBuffer {
+    return FfiConverterTypeJobKind.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum JobStatus: Equatable, Hashable {
+    
+    case queued
+    case running
+    case retrying
+    case succeeded
+    case failed
+    case cancelled
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension JobStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJobStatus: FfiConverterRustBuffer {
+    typealias SwiftType = JobStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> JobStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .queued
+        
+        case 2: return .running
+        
+        case 3: return .retrying
+        
+        case 4: return .succeeded
+        
+        case 5: return .failed
+        
+        case 6: return .cancelled
+        
+        case 7: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: JobStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .queued:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .running:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .retrying:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .succeeded:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJobStatus_lift(_ buf: RustBuffer) throws -> JobStatus {
+    return try FfiConverterTypeJobStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJobStatus_lower(_ value: JobStatus) -> RustBuffer {
+    return FfiConverterTypeJobStatus.lower(value)
 }
 
 
@@ -17178,6 +19754,115 @@ public func FfiConverterTypeShortLinkTarget_lower(_ value: ShortLinkTarget) -> R
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum Signal: Equatable, Hashable {
+    
+    case contentHash
+    case importSource
+    case uploadFingerprint
+    case titleDuration
+    case thumbnailDuration
+    case keyframeDuration
+    case renditionDuration
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Signal: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignal: FfiConverterRustBuffer {
+    typealias SwiftType = Signal
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Signal {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .contentHash
+        
+        case 2: return .importSource
+        
+        case 3: return .uploadFingerprint
+        
+        case 4: return .titleDuration
+        
+        case 5: return .thumbnailDuration
+        
+        case 6: return .keyframeDuration
+        
+        case 7: return .renditionDuration
+        
+        case 8: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Signal, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .contentHash:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .importSource:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .uploadFingerprint:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .titleDuration:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .thumbnailDuration:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .keyframeDuration:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .renditionDuration:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignal_lift(_ buf: RustBuffer) throws -> Signal {
+    return try FfiConverterTypeSignal.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignal_lower(_ value: Signal) -> RustBuffer {
+    return FfiConverterTypeSignal.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * What a suggestion points at.
  */
@@ -17962,6 +20647,80 @@ public func FfiConverterTypeUploadState_lower(_ value: UploadState) -> RustBuffe
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum VideoFormat: Equatable, Hashable {
+    
+    case video
+    case short
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VideoFormat: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoFormat: FfiConverterRustBuffer {
+    typealias SwiftType = VideoFormat
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoFormat {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .video
+        
+        case 2: return .short
+        
+        case 3: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VideoFormat, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .video:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .short:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoFormat_lift(_ buf: RustBuffer) throws -> VideoFormat {
+    return try FfiConverterTypeVideoFormat.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoFormat_lower(_ value: VideoFormat) -> RustBuffer {
+    return FfiConverterTypeVideoFormat.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Whether a video or playlist is listed, opens by link, or is private.
  */
@@ -18352,6 +21111,30 @@ fileprivate struct FfiConverterOptionTypeAccountInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeJobError: FfiConverterRustBuffer {
+    typealias SwiftType = JobError?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeJobError.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeJobError.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeOfflineAutoDownloadSource: FfiConverterRustBuffer {
     typealias SwiftType = OfflineAutoDownloadSource?
 
@@ -18520,6 +21303,30 @@ fileprivate struct FfiConverterOptionTypeVerifiedRelease: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeVideoPreview: FfiConverterRustBuffer {
+    typealias SwiftType = VideoPreview?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeVideoPreview.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeVideoPreview.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAunError: FfiConverterRustBuffer {
     typealias SwiftType = AunError?
 
@@ -18536,6 +21343,30 @@ fileprivate struct FfiConverterOptionTypeAunError: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeAunError.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeConfidence: FfiConverterRustBuffer {
+    typealias SwiftType = Confidence?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeConfidence.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeConfidence.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -18940,6 +21771,56 @@ fileprivate struct FfiConverterSequenceTypeEdlIssue: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeGroupChannel: FfiConverterRustBuffer {
+    typealias SwiftType = [GroupChannel]
+
+    public static func write(_ value: [GroupChannel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGroupChannel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GroupChannel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GroupChannel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGroupChannel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGroupSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [GroupSummary]
+
+    public static func write(_ value: [GroupSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGroupSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GroupSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GroupSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGroupSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeHlsRung: FfiConverterRustBuffer {
     typealias SwiftType = [HlsRung]
 
@@ -18957,6 +21838,56 @@ fileprivate struct FfiConverterSequenceTypeHlsRung: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeHlsRung.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeJob: FfiConverterRustBuffer {
+    typealias SwiftType = [Job]
+
+    public static func write(_ value: [Job], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeJob.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Job] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Job]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeJob.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMatch: FfiConverterRustBuffer {
+    typealias SwiftType = [Match]
+
+    public static func write(_ value: [Match], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMatch.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Match] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Match]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMatch.read(from: &buf))
         }
         return seq
     }
@@ -19307,6 +22238,81 @@ fileprivate struct FfiConverterSequenceTypePlaylist: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePlaylist.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePlaylistEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistEntry]
+
+    public static func write(_ value: [PlaylistEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePlaylistGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistGroup]
+
+    public static func write(_ value: [PlaylistGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePlaylistRemoval: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistRemoval]
+
+    public static func write(_ value: [PlaylistRemoval], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistRemoval.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistRemoval] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistRemoval]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistRemoval.read(from: &buf))
         }
         return seq
     }
@@ -19715,6 +22721,31 @@ fileprivate struct FfiConverterSequenceTypeTimeRange: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTrashItem: FfiConverterRustBuffer {
+    typealias SwiftType = [TrashItem]
+
+    public static func write(_ value: [TrashItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTrashItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TrashItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TrashItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTrashItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeUploadInfo: FfiConverterRustBuffer {
     typealias SwiftType = [UploadInfo]
 
@@ -19757,6 +22788,56 @@ fileprivate struct FfiConverterSequenceTypeUploadRequest: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeUploadRequest.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVideoPlaylist: FfiConverterRustBuffer {
+    typealias SwiftType = [VideoPlaylist]
+
+    public static func write(_ value: [VideoPlaylist], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVideoPlaylist.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VideoPlaylist] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VideoPlaylist]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVideoPlaylist.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVideoSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [VideoSummary]
+
+    public static func write(_ value: [VideoSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVideoSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VideoSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VideoSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVideoSummary.read(from: &buf))
         }
         return seq
     }
@@ -19832,6 +22913,31 @@ fileprivate struct FfiConverterSequenceTypePlayerCommand: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePlayerCommand.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSignal: FfiConverterRustBuffer {
+    typealias SwiftType = [Signal]
+
+    public static func write(_ value: [Signal], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSignal.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Signal] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Signal]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSignal.read(from: &buf))
         }
         return seq
     }
@@ -19938,6 +23044,50 @@ fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
         return dict
     }
 }
+
+
+/**
+ * Typealias from the type name used in the UDL file to the builtin type.  This
+ * is needed because the UDL type name is used in function/method signatures.
+ */
+public typealias BoxedApiErrorBody = ApiErrorBody
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBoxedApiErrorBody: FfiConverter {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BoxedApiErrorBody {
+        return try FfiConverterTypeApiErrorBody.read(from: &buf)
+    }
+
+    public static func write(_ value: BoxedApiErrorBody, into buf: inout [UInt8]) {
+        return FfiConverterTypeApiErrorBody.write(value, into: &buf)
+    }
+
+    public static func lift(_ value: RustBuffer) throws -> BoxedApiErrorBody {
+        return try FfiConverterTypeApiErrorBody_lift(value)
+    }
+
+    public static func lower(_ value: BoxedApiErrorBody) -> RustBuffer {
+        return FfiConverterTypeApiErrorBody_lower(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBoxedApiErrorBody_lift(_ value: RustBuffer) throws -> BoxedApiErrorBody {
+    return try FfiConverterTypeBoxedApiErrorBody.lift(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBoxedApiErrorBody_lower(_ value: BoxedApiErrorBody) -> RustBuffer {
+    return FfiConverterTypeBoxedApiErrorBody.lower(value)
+}
+
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
@@ -20318,6 +23468,15 @@ public func offlineSelectAutoDownloads(settings: OfflineDownloadSettings, networ
         FfiConverterSequenceString.lower(existingVideoIds),
         FfiConverterSequenceTypeOfflineExistingAutoDownload.lower(existingAutoDownloads),
         FfiConverterSequenceString.lower(dismissedVideoIds),$0
+    )
+})
+}
+/**
+ * Retain this key and the original payload when retrying a user action.
+ */
+public func newDuplicateActionKey()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_new_duplicate_action_key($0
     )
 })
 }
@@ -21005,6 +24164,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_offline_select_auto_downloads() != 47427) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_func_new_duplicate_action_key() != 28999) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_func_edl_apply_json() != 18840) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21213,6 +24375,57 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_request_path() != 9890) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_upload_batch_initiate() != 18448) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_bulk_preview() != 3596) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_bulk_remove() != 9322) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_dismiss() != 32914) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_features() != 59083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_group() != 34930) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_groups() != 50101) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_job() != 22574) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_keep() != 3156) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_playlist_entries() != 32185) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_playlist_remove() != 19374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_poll_job() != 13575) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_remove() != 55119) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_resolve() != 60254) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_restore() != 7896) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_scan() != 32441) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_duplicate_trash() != 7277) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_device_register() != 28490) {
@@ -21708,6 +24921,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_uploadengine_enqueue_stream() != 9859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_uploadengine_enqueue_stream_with_last_modified() != 22027) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_uploadengine_find_by_checksum() != 64209) {

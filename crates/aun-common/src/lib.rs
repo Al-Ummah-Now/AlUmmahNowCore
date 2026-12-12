@@ -2,6 +2,7 @@
 //! apps implement. See `docs/PLAN.md` §4 and §6.
 
 pub mod agent_marker;
+pub mod api_error;
 pub mod display_name;
 mod error;
 pub mod lock;

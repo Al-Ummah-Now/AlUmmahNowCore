@@ -328,6 +328,28 @@ impl ApiClient {
         Ok(Arc::new(Self { inner }))
     }
 
+    /// Initiates a batch with a fingerprint for each local file. JSON uses the OpenAPI batch
+    /// initiate request and response shapes. Paths are read locally in the order of body.videos.
+    pub async fn upload_batch_initiate(
+        &self,
+        channel_id: Option<String>,
+        body_json: String,
+        file_paths: Vec<String>,
+    ) -> Result<String, AunError> {
+        let body = serde_json::from_str(&body_json)
+            .map_err(|e| Error::invalid_input(format!("invalid batch initiate body: {e}")))?;
+        let result = aun_upload::initiate_batch(
+            &self.inner,
+            &aun_api::PostUploadBatchInitiateEndpointParams {
+                header_channel_id: channel_id,
+            },
+            body,
+            file_paths.into_iter().map(Into::into).collect(),
+        )
+        .await?;
+        serde_json::to_string(&result).map_err(|e| Error::from(e).into())
+    }
+
     /// Calls any operation by id. Returns 2xx and 304 responses.
     pub async fn request(&self, call: ApiCall) -> Result<ApiResponse, AunError> {
         let raw = self.inner.execute(build_request(call)?).await?;

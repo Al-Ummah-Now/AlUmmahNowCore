@@ -78,8 +78,19 @@ struct NestedFeatures {
 impl ApiClient {
     /// Reads user-visible feature flags (`GET /api/me/features`), including `eventCalendar`.
     pub async fn user_features(&self, channel_id: Option<&str>) -> Result<BTreeMap<String, bool>> {
+        self.read_user_features(channel_id, false).await
+    }
+
+    pub(crate) async fn read_user_features(
+        &self,
+        channel_id: Option<&str>,
+        duplicates: bool,
+    ) -> Result<BTreeMap<String, bool>> {
         let mut req = RequestSpec::new(Method::GET, "/api/me/features".to_owned(), "get_me_features");
-        req.auth = AuthMode::Optional;
+        if duplicates {
+            req.headers
+                .push(("X-App-Locale".into(), self.app_locale().into()));
+        }
         if let Some(ch) = channel_id.filter(|s| !s.is_empty()) {
             req.query.push(("channelId".to_owned(), ch.to_owned()));
         }
