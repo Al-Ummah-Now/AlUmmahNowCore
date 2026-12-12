@@ -2,6 +2,17 @@
 
 use aun_common::Error;
 
+use crate::ApiErrorBody;
+
+/// Keeps the Rust error small. Bindings see the underlying API error record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoxedApiErrorBody(Box<ApiErrorBody>);
+
+uniffi::custom_type!(BoxedApiErrorBody, ApiErrorBody, {
+    lower: |body| *body.0,
+    try_lift: |body| Ok(BoxedApiErrorBody(Box::new(body))),
+});
+
 /// Errors thrown to Swift (`AunError`), Kotlin (`AunException`) and C# (`AunException`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum AunError {
@@ -15,6 +26,8 @@ pub enum AunError {
         code: Option<String>,
         detail: String,
     },
+    #[error("HTTP {status}: {}", body.0.message)]
+    Api { status: u16, body: BoxedApiErrorBody },
     #[error("unauthorized: {detail}")]
     Unauthorized { code: Option<String>, detail: String },
     #[error("forbidden: {detail}")]
@@ -52,6 +65,10 @@ impl From<Error> for AunError {
                 status,
                 code,
                 detail: message,
+            },
+            Error::Api { status, body } => AunError::Api {
+                status,
+                body: BoxedApiErrorBody(Box::new((*body).into())),
             },
             Error::Unauthorized { code, message } => AunError::Unauthorized {
                 code,
@@ -94,6 +111,10 @@ impl From<AunError> for Error {
                 status,
                 code,
                 message: detail,
+            },
+            AunError::Api { status, body } => Error::Api {
+                status,
+                body: Box::new((*body.0).into()),
             },
             AunError::Unauthorized { code, detail } => Error::Unauthorized {
                 code,
@@ -160,6 +181,31 @@ mod tests {
             let back: Error = ffi.into();
             assert_eq!(back, e);
         }
+    }
+
+    #[test]
+    fn localized_duplicate_error_crosses_the_ffi_boundary() {
+        let body = aun_common::api_error::ApiErrorBody {
+            success: false,
+            code: "job_in_progress".into(),
+            message: "العملية قيد التنفيذ".into(),
+            lang: crate::ApiErrorLanguage::Ar,
+            action: crate::ApiErrorAction::Retry,
+            retry_after: Some(2),
+            feature: Some("studioDuplicates".into()),
+            reference: None,
+            error: Some(serde_json::json!({ "legacy": true })),
+            job_id: Some("j1".into()),
+        };
+        let core = Error::Api {
+            status: 409,
+            body: Box::new(body),
+        };
+        let ffi = AunError::from(core.clone());
+        assert!(
+            matches!(&ffi, AunError::Api { status: 409, body } if body.0.job_id.as_deref() == Some("j1"))
+        );
+        assert_eq!(Error::from(ffi), core);
     }
 
     #[test]

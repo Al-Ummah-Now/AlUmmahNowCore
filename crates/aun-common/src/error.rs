@@ -19,6 +19,12 @@ pub enum Error {
         code: Option<String>,
         message: String,
     },
+    /// A localized server error with operation-specific metadata.
+    #[error("HTTP {status}: {}", body.message)]
+    Api {
+        status: u16,
+        body: Box<crate::api_error::ApiErrorBody>,
+    },
     /// Authentication is missing or could not be refreshed: sign-in required.
     #[error("unauthorized: {message}")]
     Unauthorized { code: Option<String>, message: String },
@@ -93,6 +99,7 @@ impl Error {
     /// The server's machine-readable code, when present.
     pub fn code(&self) -> Option<&str> {
         match self {
+            Self::Api { body, .. } => Some(&body.code),
             Self::Http { code, .. }
             | Self::Unauthorized { code, .. }
             | Self::Forbidden { code, .. }
@@ -108,7 +115,7 @@ impl Error {
         match self {
             Self::Network(_) => "network",
             Self::Offline => "offline",
-            Self::Http { .. } => "http",
+            Self::Http { .. } | Self::Api { .. } => "http",
             Self::Unauthorized { .. } => "unauthorized",
             Self::Forbidden { .. } => "forbidden",
             Self::NotFound { .. } => "not_found",
@@ -127,8 +134,13 @@ impl Error {
     /// retry eligibility for the API client, the upload engine and the offline queue.
     pub fn is_retryable(&self) -> bool {
         match self {
-            Error::Network(_) | Error::Offline | Error::RateLimited { .. } => true,
-            Error::Http { status, .. } => matches!(status, 408 | 425 | 500..=599),
+            Error::Network(_)
+            | Error::Offline
+            | Error::RateLimited { .. }
+            | Error::Api { status: 429, .. } => true,
+            Error::Http { status, .. } | Error::Api { status, .. } => {
+                matches!(status, 408 | 425 | 500..=599)
+            }
             _ => false,
         }
     }

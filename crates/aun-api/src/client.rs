@@ -63,7 +63,7 @@ impl RetryPolicy {
 }
 
 /// A tiny xorshift so we don't pull in `rand` just for jitter.
-fn fastrand_f64() -> f64 {
+pub(crate) fn fastrand_f64() -> f64 {
     use std::cell::Cell;
     use std::time::{SystemTime, UNIX_EPOCH};
     thread_local! {
@@ -151,6 +151,8 @@ pub enum AuthMode {
     #[default]
     Optional,
     Required,
+    /// Send no bearer token, even if the caller is signed in.
+    Anonymous,
 }
 
 /// A multipart form (thumbnail/image uploads).
@@ -396,6 +398,18 @@ impl ApiClient {
         }
     }
 
+    pub(crate) fn app_locale(&self) -> &'static str {
+        match self
+            .config
+            .locale
+            .as_deref()
+            .and_then(|s| s.split(['-', '_', ',', ';']).next())
+        {
+            Some(lang) if lang.trim().eq_ignore_ascii_case("ar") => "ar",
+            _ => "en",
+        }
+    }
+
     pub fn config(&self) -> &ApiConfig {
         &self.config
     }
@@ -426,9 +440,9 @@ impl ApiClient {
             .map_or(policy.max_attempts, |n| n.clamp(1, policy.max_attempts.max(1)));
         let mut attempt = 0u32;
         let mut refreshed = false;
-        let mut token = match &self.auth {
-            Some(a) => a.access_token().await,
-            None => None,
+        let mut token = match (&self.auth, req.auth) {
+            (Some(a), mode) if mode != AuthMode::Anonymous => a.access_token().await,
+            _ => None,
         };
         // Checked before the first attempt so a bad marker never reaches the network.
         agent_header(req.agent_name.as_deref())?;
@@ -443,7 +457,9 @@ impl ApiClient {
             let result = self.send_once(&req, token.as_deref()).await;
             match result {
                 Ok(raw) => return Ok(raw),
-                Err((e @ Error::Unauthorized { .. }, _)) if !refreshed && self.auth.is_some() => {
+                Err((e @ (Error::Unauthorized { .. } | Error::Api { status: 401, .. }), _))
+                    if !refreshed && req.auth != AuthMode::Anonymous && self.auth.is_some() =>
+                {
                     refreshed = true;
                     let Some(auth) = &self.auth else {
                         return Err(e);
@@ -479,6 +495,7 @@ impl ApiClient {
         token: Option<&str>,
     ) -> std::result::Result<RawResponse, (Error, Option<Duration>)> {
         let url = resolve_request_url(&self.config.base_url, &req.path).map_err(|e| (e, None))?;
+        let duplicates = url.path().starts_with("/api/v1/duplicates/");
         let mut rb = self.http.request(req.method.clone(), url);
         if !req.query.is_empty() {
             rb = rb.query(&req.query);
@@ -490,7 +507,14 @@ impl ApiClient {
                     None,
                 ));
             }
-            rb = rb.header(k, v);
+            if !(duplicates
+                && (k.eq_ignore_ascii_case("channelId") || k.eq_ignore_ascii_case("x-app-locale")))
+            {
+                rb = rb.header(k, v);
+            }
+        }
+        if duplicates {
+            rb = rb.header("X-App-Locale", self.app_locale());
         }
         if let Some(t) = token {
             rb = rb.bearer_auth(t);
@@ -541,6 +565,19 @@ impl ApiClient {
         }
         let retry_after = parse_retry_after(resp.headers());
         let body = resp.text().await.map_err(|e| (map_reqwest(e), None))?;
+        if duplicates
+            && let Ok(body) = serde_json::from_str::<aun_common::api_error::ApiErrorBody>(&body)
+            && !body.success
+        {
+            let retry_after = retry_after.or_else(|| body.retry_after.map(Duration::from_secs));
+            return Err((
+                Error::Api {
+                    status: status.as_u16(),
+                    body: Box::new(body),
+                },
+                retry_after,
+            ));
+        }
         Err((error_from_response(status, &body, retry_after), retry_after))
     }
 }

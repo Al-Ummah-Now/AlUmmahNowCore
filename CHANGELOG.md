@@ -7,6 +7,18 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.19] - 2026-12-12
+
+### Added
+
+- Typed Studio and viewer duplicate-management clients, including entitlement lookup, video
+  resolution, job polling and localized API errors in Rust, Swift, Kotlin and C#.
+- Browser-compatible upload claim fingerprints on queued uploads and explicit batch initiate.
+
+### Breaking
+
+- Exhaustive error handlers must account for the new localized API error variant.
+
 ## [0.4.0-rc.18] - 2026-12-09
 
 ### Added

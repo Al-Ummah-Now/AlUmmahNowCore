@@ -326,6 +326,18 @@ impl UploadEngine {
         Ok(self.inner.enqueue_stream(request.into_core()?, source_id)?)
     }
 
+    /// Queues a platform stream with its provider's last-modified time in Unix milliseconds.
+    pub fn enqueue_stream_with_last_modified(
+        &self,
+        request: UploadRequest,
+        source_id: String,
+        last_modified_ms: i64,
+    ) -> Result<String, AunError> {
+        Ok(self
+            .inner
+            .enqueue_stream_with_last_modified(request.into_core()?, source_id, last_modified_ms)?)
+    }
+
     pub fn add_listener(&self, listener: Arc<dyn UploadListener>) {
         self.inner.add_listener(Arc::new(ForeignUploadListener(listener)));
     }

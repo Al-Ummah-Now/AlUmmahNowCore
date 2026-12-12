@@ -6,6 +6,7 @@
 //! - [`watch`] (feature `watch`, desktop): folder watching that feeds the engine.
 
 pub mod engine;
+mod fingerprint;
 pub mod source;
 pub mod store;
 pub mod throttle;
@@ -14,6 +15,7 @@ pub mod tus;
 pub mod watch;
 
 pub use engine::{MAX_PARALLEL, UploadConfig, UploadEngine, UploadListener};
+pub use fingerprint::initiate_batch;
 pub use source::{UploadSource, UploadSourceOpener};
 pub use store::{
     ManifestStore, UploadManifest, UploadRequest, UploadSourceKind, UploadState, file_identity, sha256_file,
