@@ -495,7 +495,10 @@ impl ApiClient {
         token: Option<&str>,
     ) -> std::result::Result<RawResponse, (Error, Option<Duration>)> {
         let url = resolve_request_url(&self.config.base_url, &req.path).map_err(|e| (e, None))?;
-        let duplicates = url.path().starts_with("/api/v1/duplicates/");
+        // Contracts with localized error bodies: the app's language, and no channel header
+        let duplicates = url.path().starts_with("/api/v1/duplicates/")
+            || url.path() == "/api/v1/playlist-suggestions"
+            || url.path().starts_with("/api/v1/playlist-suggestions/");
         let mut rb = self.http.request(req.method.clone(), url);
         if !req.query.is_empty() {
             rb = rb.query(&req.query);

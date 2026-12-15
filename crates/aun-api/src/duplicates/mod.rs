@@ -69,7 +69,7 @@ fn collection_path(kind: CollectionType, id: &str) -> Result<String> {
     Ok(format!("playlists/{kind}/{}", encode_path(id)?))
 }
 
-fn poll_delay(base: Duration) -> Duration {
+pub(crate) fn poll_delay(base: Duration) -> Duration {
     let cap = Duration::from_secs(30);
     let lower = base.min(cap.mul_f64(0.8));
     let upper = base.mul_f64(1.25).min(cap);

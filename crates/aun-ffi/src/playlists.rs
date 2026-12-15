@@ -140,6 +140,20 @@ impl ApiClient {
             .into())
     }
 
+    /// Creates a playlist holding `video_ids` in this order (a suggested playlist; at most 1,000).
+    pub async fn playlist_create_with_videos(
+        &self,
+        channel_id: Option<String>,
+        metadata: PlaylistMetadata,
+        video_ids: Vec<String>,
+    ) -> Result<Playlist, AunError> {
+        Ok(self
+            .inner
+            .playlist_create_with_videos(channel_id, metadata.into(), video_ids)
+            .await?
+            .into())
+    }
+
     /// Supply the active channel when editing as a channel manager.
     pub async fn playlist_update(
         &self,
