@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.20] - 2026-12-15
+
 ### Added
 
 - Suggested playlists and suggested videos for Studio (AlUmmahNow wiki AUN-PLAYLIST-SUGGEST),
