@@ -7,6 +7,7 @@ pub mod duplicates;
 pub mod events;
 pub mod generated;
 pub mod notifications;
+pub mod playlist_suggest;
 pub mod playlists;
 pub mod queue;
 mod tls;

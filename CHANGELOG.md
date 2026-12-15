@@ -7,6 +7,23 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- Suggested playlists and suggested videos for Studio (AlUmmahNow wiki AUN-PLAYLIST-SUGGEST),
+  in Rust, Swift, Kotlin and C#. The functions cover every route of the API:
+  - `playlist_suggestions`, `playlist_suggestion`, `playlist_suggestion_dismiss`,
+    `playlist_suggestion_restore` and `playlist_suggestion_accept`
+  - `playlist_suggest_scan`, `playlist_suggest_job` and `playlist_suggest_poll_job` (from 2 s with
+    backoff and jitter, at most 30 s)
+  - `suggested_videos` (the picker's Suggested row: the last 50 seed ids are sent)
+  - `playlist_suggestions_enabled` (the `playlistSuggestions` switch)
+  - `new_playlist_suggest_action_key` and `playlist_suggest_job_is_active`
+
+  Unknown future kinds, reasons, visibilities and job statuses decode as `Unknown`. These routes
+  send the app's language, so errors come back localized like the duplicates routes.
+- `playlist_create_with_videos(channel_id, metadata, video_ids)`: creates a playlist holding the
+  videos in that order (at most 1,000). A suggestion is created this way and then accepted.
+
 ## [0.4.0-rc.19] - 2026-12-12
 
 ### Added

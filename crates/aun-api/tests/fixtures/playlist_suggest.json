@@ -1,0 +1,98 @@
+{
+  "page": {
+    "items": [
+      {
+        "id": "ps1",
+        "revision": "rev1",
+        "kind": "series",
+        "title": "Fiqh of Purification",
+        "titleEn": "Fiqh of Purification",
+        "titleAr": "فقه الطهارة",
+        "memberCount": 3,
+        "numbers": { "first": 1, "last": 3 },
+        "previews": [
+          { "id": "v1", "title": "Fiqh of Purification — Lesson 1", "titleEn": null, "titleAr": "فقه الطهارة - الدرس ١", "thumbnailUrl": "https://example.test/v1.jpg", "durationSeconds": 937.5 }
+        ],
+        "dismissed": false
+      },
+      {
+        "id": "ps2",
+        "revision": "rev2",
+        "kind": "topic",
+        "title": "Ramadan reminder",
+        "titleEn": null,
+        "titleAr": null,
+        "memberCount": 7,
+        "numbers": null,
+        "previews": [],
+        "dismissed": false
+      }
+    ],
+    "nextCursor": "c2",
+    "lastScannedAt": "2026-12-15T05:00:00.000Z",
+    "activeJob": null
+  },
+  "suggestion": {
+    "id": "ps1",
+    "revision": "rev1",
+    "kind": "series",
+    "title": "Fiqh of Purification",
+    "titleEn": "Fiqh of Purification",
+    "titleAr": "فقه الطهارة",
+    "memberCount": 3,
+    "numbers": { "first": 1, "last": 3 },
+    "previews": [],
+    "dismissed": false,
+    "members": [
+      {
+        "id": "v1", "title": "Fiqh of Purification — Lesson 1", "titleEn": null, "titleAr": "فقه الطهارة - الدرس ١",
+        "thumbnailUrl": null, "durationSeconds": 937.5, "number": 1, "isShort": false, "visibility": "public",
+        "isDraft": false, "scheduledPublishAt": null, "playlists": []
+      },
+      {
+        "id": "v2", "title": "Fiqh of Purification — Lesson 2", "titleEn": null, "titleAr": null,
+        "thumbnailUrl": null, "durationSeconds": null, "number": 2, "isShort": true, "visibility": "private",
+        "isDraft": true, "scheduledPublishAt": "2026-12-20T09:00:00.000Z", "playlists": [{ "id": "pl1", "title": "Weekend" }]
+      }
+    ],
+    "moreCount": 1
+  },
+  "job": {
+    "id": "job1",
+    "status": "running",
+    "createdAt": "2026-12-15T05:00:00.000Z",
+    "finishedAt": null,
+    "processed": 40,
+    "error": null
+  },
+  "failedJob": {
+    "id": "job2",
+    "status": "failed",
+    "createdAt": "2026-12-15T05:00:00.000Z",
+    "finishedAt": "2026-12-15T05:02:00.000Z",
+    "processed": 0,
+    "error": { "code": "service_unavailable", "message": "تعذّر البحث، أعد المحاولة." }
+  },
+  "videos": {
+    "items": [
+      {
+        "video": {
+          "id": "v4", "title": "Fiqh of Purification — Lesson 4", "titleEn": null, "titleAr": null,
+          "thumbnailUrl": null, "durationSeconds": 1200.0, "number": 4, "isShort": false, "visibility": "unlisted",
+          "isDraft": false, "scheduledPublishAt": null, "playlists": []
+        },
+        "reason": "next_in_series",
+        "number": 4
+      },
+      {
+        "video": {
+          "id": "v9", "title": "Wudu step by step", "titleEn": null, "titleAr": null,
+          "thumbnailUrl": null, "durationSeconds": null, "number": null, "isShort": false, "visibility": "public",
+          "isDraft": false, "scheduledPublishAt": null, "playlists": []
+        },
+        "reason": "related",
+        "number": null
+      }
+    ]
+  }
+}

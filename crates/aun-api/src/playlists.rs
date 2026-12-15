@@ -138,6 +138,18 @@ impl ApiClient {
         channel_id: Option<String>,
         metadata: PlaylistMetadata,
     ) -> Result<Playlist> {
+        self.playlist_create_with_videos(channel_id, metadata, Vec::new())
+            .await
+    }
+
+    /// Creates a playlist holding `video_ids` in this order (at most 1,000; the server adds a long
+    /// list in the background). A suggested playlist is created this way, then accepted.
+    pub async fn playlist_create_with_videos(
+        &self,
+        channel_id: Option<String>,
+        metadata: PlaylistMetadata,
+        video_ids: Vec<String>,
+    ) -> Result<Playlist> {
         let request = requests::post_playlist_create(
             &PostPlaylistCreateParams {
                 header_channel_id: channel_id,
@@ -149,6 +161,7 @@ impl ApiClient {
                 description_localized: metadata.description_localized,
                 thumbnail_url: metadata.thumbnail_url,
                 visibility: metadata.visibility.map(|value| value.as_str().into()),
+                videos: (!video_ids.is_empty()).then_some(video_ids),
                 ..Default::default()
             },
         )?;

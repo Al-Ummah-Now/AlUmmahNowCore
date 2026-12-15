@@ -1505,12 +1505,37 @@ public protocol ApiClientProtocol: AnyObject, Sendable {
      */
     func userFeatures(channelId: String?) async throws  -> [String: Bool]
     
+    func playlistSuggestJob(jobId: String, channelId: String) async throws  -> PlaylistSuggestJob
+    
+    func playlistSuggestPollJob(job: PlaylistSuggestJob, channelId: String) async throws  -> PlaylistSuggestJob
+    
+    func playlistSuggestScan(channelId: String, key: String) async throws  -> PlaylistSuggestJob
+    
+    func playlistSuggestion(id: String, channelId: String) async throws  -> PlaylistSuggestion
+    
+    func playlistSuggestionAccept(id: String, channelId: String, playlistId: String, key: String) async throws  -> PlaylistSuggestionRef
+    
+    func playlistSuggestionDismiss(id: String, channelId: String, revision: String, key: String) async throws  -> PlaylistSuggestionRef
+    
+    func playlistSuggestionRestore(id: String, channelId: String, key: String) async throws  -> PlaylistSuggestionRef
+    
+    func playlistSuggestions(query: PlaylistSuggestionsQuery) async throws  -> PlaylistSuggestionsPage
+    
+    func playlistSuggestionsEnabled(channelId: String?) async throws  -> Bool
+    
+    func suggestedVideos(query: SuggestedVideosQuery) async throws  -> SuggestedVideos
+    
     func playlistAddVideo(id: String, videoId: String, channelId: String?) async throws  -> Playlist
     
     /**
      * Omit `channel_id` to create a personal playlist.
      */
     func playlistCreate(channelId: String?, metadata: PlaylistMetadata) async throws  -> Playlist
+    
+    /**
+     * Creates a playlist holding `video_ids` in this order (a suggested playlist; at most 1,000).
+     */
+    func playlistCreateWithVideos(channelId: String?, metadata: PlaylistMetadata, videoIds: [String]) async throws  -> Playlist
     
     func playlistDelete(id: String, channelId: String?) async throws  -> Bool
     
@@ -2215,6 +2240,176 @@ open func userFeatures(channelId: String?)async throws  -> [String: Bool]  {
         )
 }
     
+open func playlistSuggestJob(jobId: String, channelId: String)async throws  -> PlaylistSuggestJob  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggest_job(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(jobId),FfiConverterString.lower(channelId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestPollJob(job: PlaylistSuggestJob, channelId: String)async throws  -> PlaylistSuggestJob  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggest_poll_job(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypePlaylistSuggestJob_lower(job),FfiConverterString.lower(channelId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestScan(channelId: String, key: String)async throws  -> PlaylistSuggestJob  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggest_scan(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(channelId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestJob_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestion(id: String, channelId: String)async throws  -> PlaylistSuggestion  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggestion(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(id),FfiConverterString.lower(channelId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestion_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestionAccept(id: String, channelId: String, playlistId: String, key: String)async throws  -> PlaylistSuggestionRef  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggestion_accept(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(id),FfiConverterString.lower(channelId),FfiConverterString.lower(playlistId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestionRef_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestionDismiss(id: String, channelId: String, revision: String, key: String)async throws  -> PlaylistSuggestionRef  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggestion_dismiss(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(id),FfiConverterString.lower(channelId),FfiConverterString.lower(revision),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestionRef_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestionRestore(id: String, channelId: String, key: String)async throws  -> PlaylistSuggestionRef  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggestion_restore(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(id),FfiConverterString.lower(channelId),FfiConverterString.lower(key)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestionRef_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestions(query: PlaylistSuggestionsQuery)async throws  -> PlaylistSuggestionsPage  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggestions(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypePlaylistSuggestionsQuery_lower(query)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistSuggestionsPage_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func playlistSuggestionsEnabled(channelId: String?)async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_suggestions_enabled(
+                    self.uniffiCloneHandle(),
+                    FfiConverterOptionString.lower(channelId)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_i8,
+            completeFunc: ffi_aun_core_rust_future_complete_i8,
+            freeFunc: ffi_aun_core_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+open func suggestedVideos(query: SuggestedVideosQuery)async throws  -> SuggestedVideos  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_suggested_videos(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeSuggestedVideosQuery_lower(query)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeSuggestedVideos_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
 open func playlistAddVideo(id: String, videoId: String, channelId: String?)async throws  -> Playlist  {
     return
         try  await uniffiRustCallAsync(
@@ -2242,6 +2437,26 @@ open func playlistCreate(channelId: String?, metadata: PlaylistMetadata)async th
                 uniffi_aun_core_fn_method_apiclient_playlist_create(
                     self.uniffiCloneHandle(),
                     FfiConverterOptionString.lower(channelId),FfiConverterTypePlaylistMetadata_lower(metadata)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_aun_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_aun_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylist_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+    /**
+     * Creates a playlist holding `video_ids` in this order (a suggested playlist; at most 1,000).
+     */
+open func playlistCreateWithVideos(channelId: String?, metadata: PlaylistMetadata, videoIds: [String])async throws  -> Playlist  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_apiclient_playlist_create_with_videos(
+                    self.uniffiCloneHandle(),
+                    FfiConverterOptionString.lower(channelId),FfiConverterTypePlaylistMetadata_lower(metadata),FfiConverterSequenceString.lower(videoIds)
                 )
             },
             pollFunc: ffi_aun_core_rust_future_poll_rust_buffer,
@@ -13307,6 +13522,756 @@ public func FfiConverterTypePlaylistRemoval_lower(_ value: PlaylistRemoval) -> R
 }
 
 
+public struct PlaylistSuggestJob: Equatable, Hashable {
+    public var id: String
+    public var status: PlaylistSuggestJobStatus
+    public var createdAt: String
+    public var finishedAt: String?
+    public var processed: UInt64
+    public var error: PlaylistSuggestJobError?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, status: PlaylistSuggestJobStatus, createdAt: String, finishedAt: String?, processed: UInt64, error: PlaylistSuggestJobError?) {
+        self.id = id
+        self.status = status
+        self.createdAt = createdAt
+        self.finishedAt = finishedAt
+        self.processed = processed
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestJob: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestJob: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestJob {
+        return
+            try PlaylistSuggestJob(
+                id: FfiConverterString.read(from: &buf), 
+                status: FfiConverterTypePlaylistSuggestJobStatus.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                finishedAt: FfiConverterOptionString.read(from: &buf), 
+                processed: FfiConverterUInt64.read(from: &buf), 
+                error: FfiConverterOptionTypePlaylistSuggestJobError.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestJob, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypePlaylistSuggestJobStatus.write(value.status, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.finishedAt, into: &buf)
+        FfiConverterUInt64.write(value.processed, into: &buf)
+        FfiConverterOptionTypePlaylistSuggestJobError.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestJob_lift(_ buf: RustBuffer) throws -> PlaylistSuggestJob {
+    return try FfiConverterTypePlaylistSuggestJob.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestJob_lower(_ value: PlaylistSuggestJob) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestJob.lower(value)
+}
+
+
+public struct PlaylistSuggestJobError: Equatable, Hashable {
+    public var code: String
+    public var message: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, message: String) {
+        self.code = code
+        self.message = message
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestJobError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestJobError: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestJobError {
+        return
+            try PlaylistSuggestJobError(
+                code: FfiConverterString.read(from: &buf), 
+                message: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestJobError, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.message, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestJobError_lift(_ buf: RustBuffer) throws -> PlaylistSuggestJobError {
+    return try FfiConverterTypePlaylistSuggestJobError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestJobError_lower(_ value: PlaylistSuggestJobError) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestJobError.lower(value)
+}
+
+
+public struct PlaylistSuggestMemberPlaylist: Equatable, Hashable {
+    public var id: String
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestMemberPlaylist: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestMemberPlaylist: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestMemberPlaylist {
+        return
+            try PlaylistSuggestMemberPlaylist(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestMemberPlaylist, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestMemberPlaylist_lift(_ buf: RustBuffer) throws -> PlaylistSuggestMemberPlaylist {
+    return try FfiConverterTypePlaylistSuggestMemberPlaylist.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestMemberPlaylist_lower(_ value: PlaylistSuggestMemberPlaylist) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestMemberPlaylist.lower(value)
+}
+
+
+public struct PlaylistSuggestVideoPreview: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var titleEn: String?
+    public var titleAr: String?
+    public var thumbnailUrl: String?
+    public var durationSeconds: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, titleEn: String?, titleAr: String?, thumbnailUrl: String?, durationSeconds: Double?) {
+        self.id = id
+        self.title = title
+        self.titleEn = titleEn
+        self.titleAr = titleAr
+        self.thumbnailUrl = thumbnailUrl
+        self.durationSeconds = durationSeconds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestVideoPreview: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestVideoPreview: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestVideoPreview {
+        return
+            try PlaylistSuggestVideoPreview(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                titleEn: FfiConverterOptionString.read(from: &buf), 
+                titleAr: FfiConverterOptionString.read(from: &buf), 
+                thumbnailUrl: FfiConverterOptionString.read(from: &buf), 
+                durationSeconds: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestVideoPreview, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.titleEn, into: &buf)
+        FfiConverterOptionString.write(value.titleAr, into: &buf)
+        FfiConverterOptionString.write(value.thumbnailUrl, into: &buf)
+        FfiConverterOptionDouble.write(value.durationSeconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestVideoPreview_lift(_ buf: RustBuffer) throws -> PlaylistSuggestVideoPreview {
+    return try FfiConverterTypePlaylistSuggestVideoPreview.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestVideoPreview_lower(_ value: PlaylistSuggestVideoPreview) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestVideoPreview.lower(value)
+}
+
+
+public struct PlaylistSuggestion: Equatable, Hashable {
+    public var id: String
+    public var revision: String
+    public var kind: PlaylistSuggestionKind
+    public var title: String
+    public var titleEn: String?
+    public var titleAr: String?
+    public var memberCount: UInt64
+    public var numbers: PlaylistSuggestionNumbers?
+    public var previews: [PlaylistSuggestVideoPreview]
+    public var dismissed: Bool
+    public var members: [PlaylistSuggestionMember]
+    public var moreCount: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, revision: String, kind: PlaylistSuggestionKind, title: String, titleEn: String?, titleAr: String?, memberCount: UInt64, numbers: PlaylistSuggestionNumbers?, previews: [PlaylistSuggestVideoPreview], dismissed: Bool, members: [PlaylistSuggestionMember], moreCount: UInt64) {
+        self.id = id
+        self.revision = revision
+        self.kind = kind
+        self.title = title
+        self.titleEn = titleEn
+        self.titleAr = titleAr
+        self.memberCount = memberCount
+        self.numbers = numbers
+        self.previews = previews
+        self.dismissed = dismissed
+        self.members = members
+        self.moreCount = moreCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestion {
+        return
+            try PlaylistSuggestion(
+                id: FfiConverterString.read(from: &buf), 
+                revision: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypePlaylistSuggestionKind.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                titleEn: FfiConverterOptionString.read(from: &buf), 
+                titleAr: FfiConverterOptionString.read(from: &buf), 
+                memberCount: FfiConverterUInt64.read(from: &buf), 
+                numbers: FfiConverterOptionTypePlaylistSuggestionNumbers.read(from: &buf), 
+                previews: FfiConverterSequenceTypePlaylistSuggestVideoPreview.read(from: &buf), 
+                dismissed: FfiConverterBool.read(from: &buf), 
+                members: FfiConverterSequenceTypePlaylistSuggestionMember.read(from: &buf), 
+                moreCount: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestion, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.revision, into: &buf)
+        FfiConverterTypePlaylistSuggestionKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.titleEn, into: &buf)
+        FfiConverterOptionString.write(value.titleAr, into: &buf)
+        FfiConverterUInt64.write(value.memberCount, into: &buf)
+        FfiConverterOptionTypePlaylistSuggestionNumbers.write(value.numbers, into: &buf)
+        FfiConverterSequenceTypePlaylistSuggestVideoPreview.write(value.previews, into: &buf)
+        FfiConverterBool.write(value.dismissed, into: &buf)
+        FfiConverterSequenceTypePlaylistSuggestionMember.write(value.members, into: &buf)
+        FfiConverterUInt64.write(value.moreCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestion_lift(_ buf: RustBuffer) throws -> PlaylistSuggestion {
+    return try FfiConverterTypePlaylistSuggestion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestion_lower(_ value: PlaylistSuggestion) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestion.lower(value)
+}
+
+
+public struct PlaylistSuggestionMember: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var titleEn: String?
+    public var titleAr: String?
+    public var thumbnailUrl: String?
+    public var durationSeconds: Double?
+    public var number: UInt64?
+    public var isShort: Bool
+    public var visibility: PlaylistSuggestVisibility
+    public var isDraft: Bool
+    public var scheduledPublishAt: String?
+    public var playlists: [PlaylistSuggestMemberPlaylist]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, titleEn: String?, titleAr: String?, thumbnailUrl: String?, durationSeconds: Double?, number: UInt64?, isShort: Bool, visibility: PlaylistSuggestVisibility, isDraft: Bool, scheduledPublishAt: String?, playlists: [PlaylistSuggestMemberPlaylist]) {
+        self.id = id
+        self.title = title
+        self.titleEn = titleEn
+        self.titleAr = titleAr
+        self.thumbnailUrl = thumbnailUrl
+        self.durationSeconds = durationSeconds
+        self.number = number
+        self.isShort = isShort
+        self.visibility = visibility
+        self.isDraft = isDraft
+        self.scheduledPublishAt = scheduledPublishAt
+        self.playlists = playlists
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionMember: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionMember: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionMember {
+        return
+            try PlaylistSuggestionMember(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                titleEn: FfiConverterOptionString.read(from: &buf), 
+                titleAr: FfiConverterOptionString.read(from: &buf), 
+                thumbnailUrl: FfiConverterOptionString.read(from: &buf), 
+                durationSeconds: FfiConverterOptionDouble.read(from: &buf), 
+                number: FfiConverterOptionUInt64.read(from: &buf), 
+                isShort: FfiConverterBool.read(from: &buf), 
+                visibility: FfiConverterTypePlaylistSuggestVisibility.read(from: &buf), 
+                isDraft: FfiConverterBool.read(from: &buf), 
+                scheduledPublishAt: FfiConverterOptionString.read(from: &buf), 
+                playlists: FfiConverterSequenceTypePlaylistSuggestMemberPlaylist.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestionMember, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.titleEn, into: &buf)
+        FfiConverterOptionString.write(value.titleAr, into: &buf)
+        FfiConverterOptionString.write(value.thumbnailUrl, into: &buf)
+        FfiConverterOptionDouble.write(value.durationSeconds, into: &buf)
+        FfiConverterOptionUInt64.write(value.number, into: &buf)
+        FfiConverterBool.write(value.isShort, into: &buf)
+        FfiConverterTypePlaylistSuggestVisibility.write(value.visibility, into: &buf)
+        FfiConverterBool.write(value.isDraft, into: &buf)
+        FfiConverterOptionString.write(value.scheduledPublishAt, into: &buf)
+        FfiConverterSequenceTypePlaylistSuggestMemberPlaylist.write(value.playlists, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionMember_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionMember {
+    return try FfiConverterTypePlaylistSuggestionMember.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionMember_lower(_ value: PlaylistSuggestionMember) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionMember.lower(value)
+}
+
+
+public struct PlaylistSuggestionNumbers: Equatable, Hashable {
+    public var first: UInt64
+    public var last: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(first: UInt64, last: UInt64) {
+        self.first = first
+        self.last = last
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionNumbers: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionNumbers: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionNumbers {
+        return
+            try PlaylistSuggestionNumbers(
+                first: FfiConverterUInt64.read(from: &buf), 
+                last: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestionNumbers, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.first, into: &buf)
+        FfiConverterUInt64.write(value.last, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionNumbers_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionNumbers {
+    return try FfiConverterTypePlaylistSuggestionNumbers.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionNumbers_lower(_ value: PlaylistSuggestionNumbers) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionNumbers.lower(value)
+}
+
+
+public struct PlaylistSuggestionRef: Equatable, Hashable {
+    public var id: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String) {
+        self.id = id
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionRef: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionRef: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionRef {
+        return
+            try PlaylistSuggestionRef(
+                id: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestionRef, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionRef_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionRef {
+    return try FfiConverterTypePlaylistSuggestionRef.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionRef_lower(_ value: PlaylistSuggestionRef) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionRef.lower(value)
+}
+
+
+public struct PlaylistSuggestionSummary: Equatable, Hashable {
+    public var id: String
+    public var revision: String
+    public var kind: PlaylistSuggestionKind
+    public var title: String
+    public var titleEn: String?
+    public var titleAr: String?
+    public var memberCount: UInt64
+    public var numbers: PlaylistSuggestionNumbers?
+    public var previews: [PlaylistSuggestVideoPreview]
+    public var dismissed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, revision: String, kind: PlaylistSuggestionKind, title: String, titleEn: String?, titleAr: String?, memberCount: UInt64, numbers: PlaylistSuggestionNumbers?, previews: [PlaylistSuggestVideoPreview], dismissed: Bool) {
+        self.id = id
+        self.revision = revision
+        self.kind = kind
+        self.title = title
+        self.titleEn = titleEn
+        self.titleAr = titleAr
+        self.memberCount = memberCount
+        self.numbers = numbers
+        self.previews = previews
+        self.dismissed = dismissed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionSummary {
+        return
+            try PlaylistSuggestionSummary(
+                id: FfiConverterString.read(from: &buf), 
+                revision: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypePlaylistSuggestionKind.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                titleEn: FfiConverterOptionString.read(from: &buf), 
+                titleAr: FfiConverterOptionString.read(from: &buf), 
+                memberCount: FfiConverterUInt64.read(from: &buf), 
+                numbers: FfiConverterOptionTypePlaylistSuggestionNumbers.read(from: &buf), 
+                previews: FfiConverterSequenceTypePlaylistSuggestVideoPreview.read(from: &buf), 
+                dismissed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestionSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.revision, into: &buf)
+        FfiConverterTypePlaylistSuggestionKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.titleEn, into: &buf)
+        FfiConverterOptionString.write(value.titleAr, into: &buf)
+        FfiConverterUInt64.write(value.memberCount, into: &buf)
+        FfiConverterOptionTypePlaylistSuggestionNumbers.write(value.numbers, into: &buf)
+        FfiConverterSequenceTypePlaylistSuggestVideoPreview.write(value.previews, into: &buf)
+        FfiConverterBool.write(value.dismissed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionSummary_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionSummary {
+    return try FfiConverterTypePlaylistSuggestionSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionSummary_lower(_ value: PlaylistSuggestionSummary) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionSummary.lower(value)
+}
+
+
+public struct PlaylistSuggestionsPage: Equatable, Hashable {
+    public var items: [PlaylistSuggestionSummary]
+    public var nextCursor: String?
+    public var lastScannedAt: String?
+    public var activeJob: PlaylistSuggestJob?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(items: [PlaylistSuggestionSummary], nextCursor: String?, lastScannedAt: String?, activeJob: PlaylistSuggestJob?) {
+        self.items = items
+        self.nextCursor = nextCursor
+        self.lastScannedAt = lastScannedAt
+        self.activeJob = activeJob
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionsPage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionsPage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionsPage {
+        return
+            try PlaylistSuggestionsPage(
+                items: FfiConverterSequenceTypePlaylistSuggestionSummary.read(from: &buf), 
+                nextCursor: FfiConverterOptionString.read(from: &buf), 
+                lastScannedAt: FfiConverterOptionString.read(from: &buf), 
+                activeJob: FfiConverterOptionTypePlaylistSuggestJob.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestionsPage, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePlaylistSuggestionSummary.write(value.items, into: &buf)
+        FfiConverterOptionString.write(value.nextCursor, into: &buf)
+        FfiConverterOptionString.write(value.lastScannedAt, into: &buf)
+        FfiConverterOptionTypePlaylistSuggestJob.write(value.activeJob, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionsPage_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionsPage {
+    return try FfiConverterTypePlaylistSuggestionsPage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionsPage_lower(_ value: PlaylistSuggestionsPage) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionsPage.lower(value)
+}
+
+
+public struct PlaylistSuggestionsQuery: Equatable, Hashable {
+    public var channelId: String
+    public var status: PlaylistSuggestionStatus?
+    public var cursor: String?
+    public var limit: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(channelId: String, status: PlaylistSuggestionStatus?, cursor: String?, limit: UInt32?) {
+        self.channelId = channelId
+        self.status = status
+        self.cursor = cursor
+        self.limit = limit
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionsQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionsQuery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionsQuery {
+        return
+            try PlaylistSuggestionsQuery(
+                channelId: FfiConverterString.read(from: &buf), 
+                status: FfiConverterOptionTypePlaylistSuggestionStatus.read(from: &buf), 
+                cursor: FfiConverterOptionString.read(from: &buf), 
+                limit: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistSuggestionsQuery, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.channelId, into: &buf)
+        FfiConverterOptionTypePlaylistSuggestionStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.cursor, into: &buf)
+        FfiConverterOptionUInt32.write(value.limit, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionsQuery_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionsQuery {
+    return try FfiConverterTypePlaylistSuggestionsQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionsQuery_lower(_ value: PlaylistSuggestionsQuery) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionsQuery.lower(value)
+}
+
+
 /**
  * Local-day prayer quiet interval (`0..=1439` minutes from midnight).
  */
@@ -14234,6 +15199,176 @@ public func FfiConverterTypeSubtitleOptions_lift(_ buf: RustBuffer) throws -> Su
 #endif
 public func FfiConverterTypeSubtitleOptions_lower(_ value: SubtitleOptions) -> RustBuffer {
     return FfiConverterTypeSubtitleOptions.lower(value)
+}
+
+
+public struct SuggestedVideo: Equatable, Hashable {
+    public var video: PlaylistSuggestionMember
+    public var reason: SuggestedVideoReason
+    public var number: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(video: PlaylistSuggestionMember, reason: SuggestedVideoReason, number: UInt64?) {
+        self.video = video
+        self.reason = reason
+        self.number = number
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SuggestedVideo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSuggestedVideo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SuggestedVideo {
+        return
+            try SuggestedVideo(
+                video: FfiConverterTypePlaylistSuggestionMember.read(from: &buf), 
+                reason: FfiConverterTypeSuggestedVideoReason.read(from: &buf), 
+                number: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SuggestedVideo, into buf: inout [UInt8]) {
+        FfiConverterTypePlaylistSuggestionMember.write(value.video, into: &buf)
+        FfiConverterTypeSuggestedVideoReason.write(value.reason, into: &buf)
+        FfiConverterOptionUInt64.write(value.number, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideo_lift(_ buf: RustBuffer) throws -> SuggestedVideo {
+    return try FfiConverterTypeSuggestedVideo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideo_lower(_ value: SuggestedVideo) -> RustBuffer {
+    return FfiConverterTypeSuggestedVideo.lower(value)
+}
+
+
+public struct SuggestedVideos: Equatable, Hashable {
+    public var items: [SuggestedVideo]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(items: [SuggestedVideo]) {
+        self.items = items
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SuggestedVideos: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSuggestedVideos: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SuggestedVideos {
+        return
+            try SuggestedVideos(
+                items: FfiConverterSequenceTypeSuggestedVideo.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SuggestedVideos, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeSuggestedVideo.write(value.items, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideos_lift(_ buf: RustBuffer) throws -> SuggestedVideos {
+    return try FfiConverterTypeSuggestedVideos.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideos_lower(_ value: SuggestedVideos) -> RustBuffer {
+    return FfiConverterTypeSuggestedVideos.lower(value)
+}
+
+
+public struct SuggestedVideosQuery: Equatable, Hashable {
+    public var channelId: String
+    public var playlistId: String?
+    public var seed: [String]
+    public var limit: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(channelId: String, playlistId: String?, seed: [String], limit: UInt32?) {
+        self.channelId = channelId
+        self.playlistId = playlistId
+        self.seed = seed
+        self.limit = limit
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SuggestedVideosQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSuggestedVideosQuery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SuggestedVideosQuery {
+        return
+            try SuggestedVideosQuery(
+                channelId: FfiConverterString.read(from: &buf), 
+                playlistId: FfiConverterOptionString.read(from: &buf), 
+                seed: FfiConverterSequenceString.read(from: &buf), 
+                limit: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SuggestedVideosQuery, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.channelId, into: &buf)
+        FfiConverterOptionString.write(value.playlistId, into: &buf)
+        FfiConverterSequenceString.write(value.seed, into: &buf)
+        FfiConverterOptionUInt32.write(value.limit, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideosQuery_lift(_ buf: RustBuffer) throws -> SuggestedVideosQuery {
+    return try FfiConverterTypeSuggestedVideosQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideosQuery_lower(_ value: SuggestedVideosQuery) -> RustBuffer {
+    return FfiConverterTypeSuggestedVideosQuery.lower(value)
 }
 
 
@@ -19621,6 +20756,330 @@ public func FfiConverterTypePlayerSleepTimer_lower(_ value: PlayerSleepTimer) ->
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum PlaylistSuggestJobStatus: Equatable, Hashable {
+    
+    case queued
+    case running
+    case retrying
+    case succeeded
+    case failed
+    case cancelled
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestJobStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestJobStatus: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestJobStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestJobStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .queued
+        
+        case 2: return .running
+        
+        case 3: return .retrying
+        
+        case 4: return .succeeded
+        
+        case 5: return .failed
+        
+        case 6: return .cancelled
+        
+        case 7: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PlaylistSuggestJobStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .queued:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .running:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .retrying:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .succeeded:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestJobStatus_lift(_ buf: RustBuffer) throws -> PlaylistSuggestJobStatus {
+    return try FfiConverterTypePlaylistSuggestJobStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestJobStatus_lower(_ value: PlaylistSuggestJobStatus) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestJobStatus.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum PlaylistSuggestVisibility: Equatable, Hashable {
+    
+    case `public`
+    case unlisted
+    case `private`
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestVisibility: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestVisibility: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestVisibility
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestVisibility {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`public`
+        
+        case 2: return .unlisted
+        
+        case 3: return .`private`
+        
+        case 4: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PlaylistSuggestVisibility, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .`public`:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unlisted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .`private`:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestVisibility_lift(_ buf: RustBuffer) throws -> PlaylistSuggestVisibility {
+    return try FfiConverterTypePlaylistSuggestVisibility.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestVisibility_lower(_ value: PlaylistSuggestVisibility) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestVisibility.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum PlaylistSuggestionKind: Equatable, Hashable {
+    
+    case series
+    case topic
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionKind: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestionKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .series
+        
+        case 2: return .topic
+        
+        case 3: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PlaylistSuggestionKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .series:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .topic:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionKind_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionKind {
+    return try FfiConverterTypePlaylistSuggestionKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionKind_lower(_ value: PlaylistSuggestionKind) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionKind.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum PlaylistSuggestionStatus: Equatable, Hashable {
+    
+    case `open`
+    case dismissed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PlaylistSuggestionStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistSuggestionStatus: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestionStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistSuggestionStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`open`
+        
+        case 2: return .dismissed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PlaylistSuggestionStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .`open`:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .dismissed:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionStatus_lift(_ buf: RustBuffer) throws -> PlaylistSuggestionStatus {
+    return try FfiConverterTypePlaylistSuggestionStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistSuggestionStatus_lower(_ value: PlaylistSuggestionStatus) -> RustBuffer {
+    return FfiConverterTypePlaylistSuggestionStatus.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Kind of entity addressed by a short link on `alummahnow.link`.
  */
@@ -19858,6 +21317,87 @@ public func FfiConverterTypeSignal_lift(_ buf: RustBuffer) throws -> Signal {
 #endif
 public func FfiConverterTypeSignal_lower(_ value: Signal) -> RustBuffer {
     return FfiConverterTypeSignal.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum SuggestedVideoReason: Equatable, Hashable {
+    
+    case nextInSeries
+    case missingInSeries
+    case related
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SuggestedVideoReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSuggestedVideoReason: FfiConverterRustBuffer {
+    typealias SwiftType = SuggestedVideoReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SuggestedVideoReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .nextInSeries
+        
+        case 2: return .missingInSeries
+        
+        case 3: return .related
+        
+        case 4: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SuggestedVideoReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .nextInSeries:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .missingInSeries:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .related:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideoReason_lift(_ buf: RustBuffer) throws -> SuggestedVideoReason {
+    return try FfiConverterTypeSuggestedVideoReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSuggestedVideoReason_lower(_ value: SuggestedVideoReason) -> RustBuffer {
+    return FfiConverterTypeSuggestedVideoReason.lower(value)
 }
 
 
@@ -21207,6 +22747,78 @@ fileprivate struct FfiConverterOptionTypePlayerAbLoop: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePlaylistSuggestJob: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestJob?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlaylistSuggestJob.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlaylistSuggestJob.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePlaylistSuggestJobError: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestJobError?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlaylistSuggestJobError.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlaylistSuggestJobError.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePlaylistSuggestionNumbers: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestionNumbers?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlaylistSuggestionNumbers.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlaylistSuggestionNumbers.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSyncWatchState: FfiConverterRustBuffer {
     typealias SwiftType = SyncWatchState?
 
@@ -21367,6 +22979,30 @@ fileprivate struct FfiConverterOptionTypeConfidence: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeConfidence.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePlaylistSuggestionStatus: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistSuggestionStatus?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlaylistSuggestionStatus.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlaylistSuggestionStatus.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -22321,6 +23957,106 @@ fileprivate struct FfiConverterSequenceTypePlaylistRemoval: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePlaylistSuggestMemberPlaylist: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistSuggestMemberPlaylist]
+
+    public static func write(_ value: [PlaylistSuggestMemberPlaylist], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistSuggestMemberPlaylist.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistSuggestMemberPlaylist] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistSuggestMemberPlaylist]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistSuggestMemberPlaylist.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePlaylistSuggestVideoPreview: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistSuggestVideoPreview]
+
+    public static func write(_ value: [PlaylistSuggestVideoPreview], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistSuggestVideoPreview.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistSuggestVideoPreview] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistSuggestVideoPreview]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistSuggestVideoPreview.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePlaylistSuggestionMember: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistSuggestionMember]
+
+    public static func write(_ value: [PlaylistSuggestionMember], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistSuggestionMember.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistSuggestionMember] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistSuggestionMember]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistSuggestionMember.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePlaylistSuggestionSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistSuggestionSummary]
+
+    public static func write(_ value: [PlaylistSuggestionSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistSuggestionSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistSuggestionSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistSuggestionSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistSuggestionSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePrayerQuietWindow: FfiConverterRustBuffer {
     typealias SwiftType = [PrayerQuietWindow]
 
@@ -22513,6 +24249,31 @@ fileprivate struct FfiConverterSequenceTypeStagedFile: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeStagedFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSuggestedVideo: FfiConverterRustBuffer {
+    typealias SwiftType = [SuggestedVideo]
+
+    public static func write(_ value: [SuggestedVideo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSuggestedVideo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SuggestedVideo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SuggestedVideo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSuggestedVideo.read(from: &buf))
         }
         return seq
     }
@@ -23890,6 +25651,26 @@ public func notificationBadgeLabel(unseenCount: UInt32, locale: String) -> Strin
 })
 }
 /**
+ * One key per user action (Not now, Show again, accept, Find suggestions); keep it with the
+ * payload for any retry of that action.
+ */
+public func newPlaylistSuggestActionKey()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_func_new_playlist_suggest_action_key($0
+    )
+})
+}
+/**
+ * Whether a job is still moving (poll it) or settled (list the suggestions again).
+ */
+public func playlistSuggestJobIsActive(status: PlaylistSuggestJobStatus) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aun_core_fn_func_playlist_suggest_job_is_active(
+        FfiConverterTypePlaylistSuggestJobStatus_lower(status),$0
+    )
+})
+}
+/**
  * Picks the translation for a language or locale tag, then the original text or an empty string.
  */
 public func localizedPlaylistText(base: String?, localized: [String: String]?, locale: String) -> String  {
@@ -24272,6 +26053,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_notification_badge_label() != 12753) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_func_new_playlist_suggest_action_key() != 20759) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_playlist_suggest_job_is_active() != 3968) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_func_localized_playlist_text() != 48371) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -24467,10 +26254,43 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_apiclient_user_features() != 24924) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggest_job() != 55626) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggest_poll_job() != 38492) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggest_scan() != 13773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggestion() != 2230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggestion_accept() != 45327) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggestion_dismiss() != 4053) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggestion_restore() != 40768) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggestions() != 23368) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_suggestions_enabled() != 7466) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_suggested_videos() != 64351) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_method_apiclient_playlist_add_video() != 31267) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_playlist_create() != 17489) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_playlist_create_with_videos() != 37316) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_playlist_delete() != 63858) {
