@@ -7,6 +7,22 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.21] - 2026-12-15
+
+### Changed
+
+- `aun_media::hls::package_rendition` keeps a single-file rendition as one `stream.mp4` up to
+  `SINGLE_FILE_MAX_BYTES` = 40 GiB (was 4 GiB), the server's new pre-encoded limit (AlUmmahNow
+  #2554, `STREAM_FILE_MAX_BYTES`, `PREBUILT_LIMITS.maxSingleFileBytes`). The apps upload a rendition
+  file to staging in 32 MiB `?part=n` PUTs and the server publishes it to R2 with a multipart
+  upload, so no one-PUT (5 GiB) limit applies any more. Long pre-encoded videos now store two
+  objects per rung instead of falling back to `init.mp4` + one object per 6 s segment above 4 GiB.
+  `hls_single_file_max_bytes()` returns the new value; no FFI signature changes. Needs AlUmmahNow
+  #2554 in production before apps ship it: an older server refuses a `stream.mp4` over 4 GiB.
+- Tests: the server-ladder fixture carries `streamFileMaxBytes` and must equal the constant; an
+  opt-in test (`AUN_HLS_BIG_MP4`, `--ignored over_4_gib`) packages a real MP4 over 4 GiB and checks
+  the byte ranges past 4 GiB tile the file, start at a `moof` and decode.
+
 ## [0.4.0-rc.20] - 2026-12-15
 
 ### Added

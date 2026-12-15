@@ -780,7 +780,8 @@ pub fn hls_shared_audio_bitrate() -> u32 {
     aun_media::hls::SHARED_AUDIO_BITRATE
 }
 
-/// The largest single-file rendition (`stream.mp4`) the server takes: one R2 PUT, 4 GiB.
+/// The largest single-file rendition (`stream.mp4`) the server takes from a pre-encoded upload:
+/// 40 GiB. It is uploaded in parts and published to R2 with a multipart upload.
 #[uniffi::export]
 pub fn hls_single_file_max_bytes() -> u64 {
     aun_media::hls::SINGLE_FILE_MAX_BYTES

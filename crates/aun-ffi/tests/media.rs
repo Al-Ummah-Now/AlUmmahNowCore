@@ -304,7 +304,7 @@ fn small_mp4(dir: &std::path::Path) -> Option<String> {
 async fn single_file_rendition_and_shared_audio_through_the_facade() {
     assert_eq!(hls_audio_rendition(), "audio");
     assert_eq!(hls_shared_audio_bitrate(), 128_000);
-    assert_eq!(hls_single_file_max_bytes(), 4 * 1024 * 1024 * 1024);
+    assert_eq!(hls_single_file_max_bytes(), 40 * 1024 * 1024 * 1024);
     let dir = tempfile::tempdir().unwrap();
     let Some(mp4) = small_mp4(dir.path()) else {
         eprintln!("skipped: ffmpeg not installed");

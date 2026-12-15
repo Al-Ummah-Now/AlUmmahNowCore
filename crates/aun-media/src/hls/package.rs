@@ -577,7 +577,8 @@ pub struct PackageOptions {
     pub tracks: HlsTracks,
     /// One byte-range file ([`STREAM_FILE`]: the init at byte 0, then every segment, addressed by
     /// `EXT-X-BYTERANGE`), as the server's own encode writes, while it fits in
-    /// [`SINGLE_FILE_MAX_BYTES`] (one R2 PUT); larger, `init.mp4` + `seg_00001.m4s`… are written.
+    /// [`SINGLE_FILE_MAX_BYTES`] (40 GiB, the server's limit); larger, `init.mp4` + `seg_00001.m4s`…
+    /// are written.
     pub single_file: bool,
 }
 
@@ -835,7 +836,7 @@ fn package_within(
         }
     };
     let init = init_segment(mvhd.whole, &tracks);
-    // One file only while it surely fits in one PUT: its exact size is known before writing
+    // One file only up to the size the server accepts: its exact size is known before writing
     let single = opts.single_file && {
         let total = cuts.iter().fold(init.len() as u64, |n, c| {
             n + segment_len(&runs_of(&tracks, c), false)
