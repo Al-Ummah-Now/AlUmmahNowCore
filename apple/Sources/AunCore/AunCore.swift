@@ -25387,7 +25387,8 @@ public func hlsSharedAudioBitrate() -> UInt32  {
 })
 }
 /**
- * The largest single-file rendition (`stream.mp4`) the server takes: one R2 PUT, 4 GiB.
+ * The largest single-file rendition (`stream.mp4`) the server takes from a pre-encoded upload:
+ * 40 GiB. It is uploaded in parts and published to R2 with a multipart upload.
  */
 public func hlsSingleFileMaxBytes() -> UInt64  {
     return try!  FfiConverterUInt64.lift(try! rustCall() {
@@ -25984,7 +25985,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_hls_shared_audio_bitrate() != 29594) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_hls_single_file_max_bytes() != 22243) {
+    if (uniffi_aun_core_checksum_func_hls_single_file_max_bytes() != 14499) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_media_detect_silence() != 40351) {

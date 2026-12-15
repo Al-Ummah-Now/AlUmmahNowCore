@@ -8,8 +8,8 @@ use std::process::Command;
 
 use aun_media::CancellationToken;
 use aun_media::hls::{
-    AUDIO_RENDITION, GOP_SECONDS, HlsTracks, PackageOptions, SEGMENT_SECONDS, STREAM_FILE, encode_fps,
-    ladder, package_mp4, package_rendition, renditions_files,
+    AUDIO_RENDITION, GOP_SECONDS, HlsTracks, PackageOptions, SEGMENT_SECONDS, SINGLE_FILE_MAX_BYTES,
+    STREAM_FILE, encode_fps, ladder, package_mp4, package_rendition, renditions_files,
 };
 use serde_json::Value;
 
@@ -20,6 +20,10 @@ fn ladder_matches_the_server_for_every_fixture_size() {
     let fixture: Value = serde_json::from_str(SERVER).unwrap();
     assert_eq!(fixture["segmentSeconds"], SEGMENT_SECONDS);
     assert_eq!(fixture["gopSeconds"], GOP_SECONDS);
+    // AlUmmahNow `STREAM_FILE_MAX_BYTES` / `PREBUILT_LIMITS.maxSingleFileBytes` (40 GiB): a
+    // pre-encoded stream.mp4 is one file up to the size the server accepts, not one R2 PUT
+    assert_eq!(fixture["streamFileMaxBytes"], SINGLE_FILE_MAX_BYTES);
+    const { assert!(SINGLE_FILE_MAX_BYTES > 5 * 1024 * 1024 * 1024) };
     let cases = fixture["cases"].as_array().unwrap();
     assert!(cases.len() >= 30);
     for case in cases {
@@ -286,4 +290,83 @@ fn single_file_rungs_and_one_shared_audio_rendition_decode_like_the_server_check
         .collect();
     let files = renditions_files(&root, &names).unwrap();
     assert_eq!(files.len(), names.len() * 2, "two objects per rendition");
+}
+
+/// A pre-encoded rung over 4 GiB stays one `stream.mp4` (the server takes up to 40 GiB) and its
+/// byte ranges past 4 GiB are right: they tile the file, each starts at a `moof`, and the last
+/// segment decodes with the init. Needs a progressive H.264 MP4 big enough, so it is opt-in:
+/// `AUN_HLS_BIG_MP4=/path/to/big.mp4 cargo test -p aun-media --test hls -- --ignored over_4_gib`
+#[test]
+#[ignore = "needs an MP4 over 4 GiB in AUN_HLS_BIG_MP4"]
+fn a_single_file_rendition_over_4_gib_has_64_bit_byte_ranges() {
+    use std::io::{Read, Seek, SeekFrom};
+    const FOUR_GIB: u64 = 4 * 1024 * 1024 * 1024;
+    let input = std::path::PathBuf::from(std::env::var("AUN_HLS_BIG_MP4").unwrap());
+    // Next to the input: the rendition is as big as it
+    let dir = tempfile::tempdir_in(input.parent().unwrap()).unwrap();
+    let out = dir.path().join("1080p");
+    let pkg = package_rendition(
+        &input,
+        &out,
+        PackageOptions {
+            segment_seconds: SEGMENT_SECONDS,
+            tracks: HlsTracks::Video,
+            single_file: true,
+        },
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert!(pkg.single_file, "one stream.mp4 above 4 GiB");
+    let stream = out.join(STREAM_FILE);
+    let size = std::fs::metadata(&stream).unwrap().len();
+    assert!(size > FOUR_GIB && size <= SINGLE_FILE_MAX_BYTES, "{size}");
+
+    let text = std::fs::read_to_string(out.join("index.m3u8")).unwrap();
+    let ranges: Vec<(u64, u64)> = text
+        .lines()
+        .filter_map(|l| {
+            l.strip_prefix("#EXT-X-BYTERANGE:").or_else(|| {
+                l.strip_prefix("#EXT-X-MAP:URI=\"stream.mp4\",BYTERANGE=\"")
+                    .map(|r| r.trim_end_matches('"'))
+            })
+        })
+        .map(|r| {
+            let (len, off) = r.split_once('@').unwrap();
+            (len.parse().unwrap(), off.parse().unwrap())
+        })
+        .collect();
+    let mut at = 0u64;
+    for &(len, off) in &ranges {
+        assert_eq!(off, at);
+        at += len;
+    }
+    assert_eq!(at, size, "the ranges tile the file to its last byte");
+    let past: Vec<&(u64, u64)> = ranges.iter().filter(|(_, off)| *off > FOUR_GIB).collect();
+    assert!(!past.is_empty(), "segments start past 4 GiB");
+
+    let mut file = std::fs::File::open(&stream).unwrap();
+    let mut head = [0u8; 8];
+    for &&(_, off) in &past {
+        file.seek(SeekFrom::Start(off)).unwrap();
+        file.read_exact(&mut head).unwrap();
+        assert_eq!(&head[4..8], b"moof", "a segment at {off}");
+    }
+    // The init and the last segment, read by their ranges, decode
+    let (init_len, _) = ranges[0];
+    let &(last_len, last_off) = ranges.last().unwrap();
+    let mut piece = vec![0u8; init_len as usize];
+    file.seek(SeekFrom::Start(0)).unwrap();
+    file.read_exact(&mut piece).unwrap();
+    let mut tail = vec![0u8; last_len as usize];
+    file.seek(SeekFrom::Start(last_off)).unwrap();
+    file.read_exact(&mut tail).unwrap();
+    piece.extend(tail);
+    let last = dir.path().join("last.mp4");
+    std::fs::write(&last, piece).unwrap();
+    ffmpeg(&["-xerror", "-i", last.to_str().unwrap(), "-f", "null", "-"]);
+    eprintln!(
+        "stream.mp4 {size} bytes, {} segments, {} past 4 GiB, last at {last_off}",
+        ranges.len() - 1,
+        past.len()
+    );
 }

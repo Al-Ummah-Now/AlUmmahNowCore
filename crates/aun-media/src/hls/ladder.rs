@@ -11,9 +11,11 @@ pub const SEGMENT_SECONDS: u32 = 6;
 pub const GOP_SECONDS: u32 = 2;
 /// The one byte-range file of a single-file rendition (`-hls_flags single_file` on the server).
 pub const STREAM_FILE: &str = "stream.mp4";
-/// A single-file rendition goes to R2 in one PUT (at most 5 GiB): it is used only up to this size
-/// (AlUmmahNow `ladder.mjs` `SINGLE_FILE_MAX_BYTES`, `PREBUILT_LIMITS.maxSingleFileBytes`).
-pub const SINGLE_FILE_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// The largest single-file rendition the server takes from a pre-encoded upload: 40 GiB
+/// (AlUmmahNow `ladder.mjs` `STREAM_FILE_MAX_BYTES`, `PREBUILT_LIMITS.maxSingleFileBytes`). The apps
+/// upload it to staging in parts and the server publishes it to R2 with a multipart upload, so no
+/// one-PUT limit applies; above this a rendition falls back to `init.mp4` + segment files.
+pub const SINGLE_FILE_MAX_BYTES: u64 = 40 * 1024 * 1024 * 1024;
 /// The audio rendition every video-only rung shares (`#EXT-X-MEDIA TYPE=AUDIO`): `audio/index.m3u8`.
 pub const AUDIO_RENDITION: &str = "audio";
 /// The shared audio: AAC stereo at this bitrate, encoded once for every rung.

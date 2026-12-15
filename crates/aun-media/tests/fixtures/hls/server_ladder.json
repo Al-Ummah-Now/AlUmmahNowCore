@@ -1,6 +1,7 @@
 {
  "segmentSeconds": 6,
  "gopSeconds": 2,
+ "streamFileMaxBytes": 42949672960,
  "rungs": [
   {
    "name": "360p",
