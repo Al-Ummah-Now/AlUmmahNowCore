@@ -277,10 +277,18 @@ jobs:
       - name: Assemble AAR
         working-directory: bindings/kotlin
         run: ./gradlew --no-daemon :aun-core:assembleRelease
-      - name: Check the AAR carries every ABI
+      - name: Check the AAR carries debug information for every ABI
         run: |
-          unzip -l bindings/kotlin/aun-core/build/outputs/aar/aun-core-release.aar | tee /tmp/aar.txt
-          for abi in arm64-v8a armeabi-v7a x86_64; do grep -q "jni/$abi/libaun_core.so" /tmp/aar.txt; done
+          aar=bindings/kotlin/aun-core/build/outputs/aar/aun-core-release.aar
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            so="$RUNNER_TEMP/libaun_core-$abi.so"
+            unzip -p "$aar" "jni/$abi/libaun_core.so" > "$so"
+            sections=$(readelf --wide --sections "$so")
+            if ! grep -q '\.debug_info ' <<< "$sections" || ! grep -q '\.symtab ' <<< "$sections"; then
+              echo "::error::libaun_core.so for $abi is missing debug information or the symbol table"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: android-aar
