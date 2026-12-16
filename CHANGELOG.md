@@ -7,6 +7,13 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.22] - 2026-12-16
+
+### Fixed
+
+- en: Core 0.4.0-rc.22 preserves Android native debug symbols so Play Console can show Rust function names and source lines in crash reports.
+- ar: يحتفظ الإصدار ٠.٤.٠-rc.٢٢ من النواة برموز التصحيح الأصلية لنظام أندرويد، ليتمكّن Play Console من عرض أسماء دوال Rust وأرقام أسطر الشيفرة في تقارير الأعطال.
+
 ## [0.4.0-rc.21] - 2026-12-15
 
 ### Changed

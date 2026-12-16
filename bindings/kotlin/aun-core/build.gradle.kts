@@ -13,6 +13,8 @@ android {
     }
     sourceSets["main"].kotlin.directories.add("../generated")
     sourceSets["main"].jniLibs.directories.add("src/main/jniLibs")
+    // Consumers extract Play metadata from this library before stripping their packaged copy.
+    packaging.jniLibs.keepDebugSymbols += "**/libaun_core.so"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
