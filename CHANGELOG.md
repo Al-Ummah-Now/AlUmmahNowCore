@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.23] - 2026-12-20
+
 ### Added
 
 - Tenants: more than one brand on one platform (wiki AUN-TENANTS §3.5), in Rust, Swift, Kotlin and C#.
