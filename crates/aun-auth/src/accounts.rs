@@ -4,11 +4,15 @@
 //! Layout in [`SecureStorage`]:
 //! * `aun/auth/account/<user id>` → JSON [`StoredAccount`] (profile + tokens)
 //! * `aun/auth/active` → the active user id
+//!
+//! Those are the keys of the tenant `default`. Every other tenant's are under
+//! `aun-tenants/<tenant id>/` ([`aun_common::tenant::tenant_key`]).
 
 use std::sync::Arc;
 
 use aun_common::display_name::{NameFields, resolve_display_name};
 use aun_common::platform::SecureStorage;
+use aun_common::tenant::{self, DEFAULT_TENANT_ID};
 use aun_common::{Error, Result};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -40,12 +44,19 @@ pub struct AccountInfo {
 pub struct StoredAccount {
     pub info: AccountInfo,
     pub tokens: TokenSet,
+    /// The tenant the session belongs to. `None` is `default`, whose records stay as they were
+    /// before tenants existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant: Option<String>,
 }
 
-/// Reads and writes accounts in secure storage.
+/// Reads and writes one tenant's accounts in secure storage.
 #[derive(Clone)]
 pub struct AccountStore {
     storage: Arc<dyn SecureStorage>,
+    tenant_id: String,
+    account_prefix: String,
+    active_key: String,
 }
 
 impl std::fmt::Debug for AccountStore {
@@ -55,33 +66,71 @@ impl std::fmt::Debug for AccountStore {
 }
 
 impl AccountStore {
+    /// The accounts of the tenant `default`, under the keys used before tenants existed.
     pub fn new(storage: Arc<dyn SecureStorage>) -> Self {
-        Self { storage }
-    }
-
-    fn key(user_id: &str) -> String {
-        format!("{ACCOUNT_PREFIX}{user_id}")
-    }
-
-    pub fn get(&self, user_id: &str) -> Result<Option<StoredAccount>> {
-        match self.storage.get(&Self::key(user_id))? {
-            Some(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|e| Error::Storage(format!("account record: {e}"))),
-            None => Ok(None),
+        Self {
+            storage,
+            tenant_id: DEFAULT_TENANT_ID.into(),
+            account_prefix: ACCOUNT_PREFIX.into(),
+            active_key: ACTIVE_KEY.into(),
         }
     }
 
+    /// The accounts of `tenant_id` only.
+    pub fn for_tenant(storage: Arc<dyn SecureStorage>, tenant_id: &str) -> Result<Self> {
+        Ok(Self {
+            storage,
+            tenant_id: tenant_id.into(),
+            account_prefix: tenant::tenant_key(tenant_id, ACCOUNT_PREFIX)?,
+            active_key: tenant::tenant_key(tenant_id, ACTIVE_KEY)?,
+        })
+    }
+
+    fn key(&self, user_id: &str) -> String {
+        format!("{}{user_id}", self.account_prefix)
+    }
+
+    /// Errors with `wrong_tenant` when a token names another tenant.
+    pub fn check_tokens(&self, tokens: &TokenSet) -> Result<()> {
+        tenant::check_token(&self.tenant_id, &tokens.access_token)?;
+        match &tokens.id_token {
+            Some(id) => tenant::check_token(&self.tenant_id, id),
+            None => Ok(()),
+        }
+    }
+
+    /// The stored account. A session that belongs to another tenant is refused: it reads as no
+    /// account, so the person signs in again.
+    pub fn get(&self, user_id: &str) -> Result<Option<StoredAccount>> {
+        let Some(bytes) = self.storage.get(&self.key(user_id))? else {
+            return Ok(None);
+        };
+        let account: StoredAccount =
+            serde_json::from_slice(&bytes).map_err(|e| Error::Storage(format!("account record: {e}")))?;
+        let same = account.tenant.as_deref().unwrap_or(DEFAULT_TENANT_ID) == self.tenant_id;
+        if !same || self.check_tokens(&account.tokens).is_err() {
+            tracing::warn!(tenant = %self.tenant_id, "refused a stored session of another tenant");
+            return Ok(None);
+        }
+        Ok(Some(account))
+    }
+
+    /// Saves the account as this tenant's. Tokens of another tenant are refused.
     pub fn put(&self, account: &StoredAccount) -> Result<()> {
+        self.check_tokens(&account.tokens)?;
+        let record = StoredAccount {
+            tenant: (self.tenant_id != DEFAULT_TENANT_ID).then(|| self.tenant_id.clone()),
+            ..account.clone()
+        };
         self.storage
-            .set(&Self::key(&account.info.user_id), &serde_json::to_vec(account)?)
+            .set(&self.key(&account.info.user_id), &serde_json::to_vec(&record)?)
     }
 
     /// All accounts, most recently used first.
     pub fn list(&self) -> Result<Vec<StoredAccount>> {
         let mut out = Vec::new();
-        for key in self.storage.list(ACCOUNT_PREFIX)? {
-            if let Some(id) = key.strip_prefix(ACCOUNT_PREFIX)
+        for key in self.storage.list(&self.account_prefix)? {
+            if let Some(id) = key.strip_prefix(&self.account_prefix)
                 && let Some(a) = self.get(id)?
             {
                 out.push(a);
@@ -92,9 +141,9 @@ impl AccountStore {
     }
 
     pub fn remove(&self, user_id: &str) -> Result<()> {
-        self.storage.delete(&Self::key(user_id))?;
+        self.storage.delete(&self.key(user_id))?;
         if self.active()?.as_deref() == Some(user_id) {
-            self.storage.delete(ACTIVE_KEY)?;
+            self.storage.delete(&self.active_key)?;
         }
         Ok(())
     }
@@ -102,15 +151,15 @@ impl AccountStore {
     pub fn active(&self) -> Result<Option<String>> {
         Ok(self
             .storage
-            .get(ACTIVE_KEY)?
+            .get(&self.active_key)?
             .and_then(|b| String::from_utf8(b).ok())
             .filter(|s| !s.is_empty()))
     }
 
     pub fn set_active(&self, user_id: Option<&str>) -> Result<()> {
         match user_id {
-            Some(id) => self.storage.set(ACTIVE_KEY, id.as_bytes()),
-            None => self.storage.delete(ACTIVE_KEY),
+            Some(id) => self.storage.set(&self.active_key, id.as_bytes()),
+            None => self.storage.delete(&self.active_key),
         }
     }
 }
@@ -340,6 +389,7 @@ mod tests {
                     expires_at_ms: None,
                     scope: None,
                 },
+                tenant: None,
             })
             .unwrap();
         }

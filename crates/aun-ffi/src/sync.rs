@@ -111,10 +111,8 @@ pub struct OfflineSyncEngine {
     inner: Arc<CoreSyncEngine>,
 }
 
-#[uniffi::export(async_runtime = "tokio")]
 impl OfflineSyncEngine {
-    #[uniffi::constructor]
-    pub fn open(
+    fn open_at(
         store_path: String,
         device_id: Option<String>,
         client: Arc<ApiClient>,
@@ -130,7 +128,36 @@ impl OfflineSyncEngine {
         let inner = CoreSyncEngine::open(cfg, transport)?;
         Ok(Arc::new(Self { inner }))
     }
+}
 
+#[uniffi::export(async_runtime = "tokio")]
+impl OfflineSyncEngine {
+    /// The tenant's offline store. Pass the same `store_path` for every tenant; it is kept at
+    /// `tenant.path(store_path)`. `client` must be the same tenant's.
+    #[uniffi::constructor]
+    pub fn open_for_tenant(
+        tenant: Arc<crate::Tenant>,
+        store_path: String,
+        device_id: Option<String>,
+        client: Arc<ApiClient>,
+    ) -> Result<Arc<Self>, AunError> {
+        client.inner.ensure_tenant(tenant.inner.id())?;
+        Self::open_at(tenant.path(store_path)?, device_id, client)
+    }
+
+    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    #[deprecated(note = "use OfflineSyncEngine::open_for_tenant")]
+    #[uniffi::constructor]
+    pub fn open(
+        store_path: String,
+        device_id: Option<String>,
+        client: Arc<ApiClient>,
+    ) -> Result<Arc<Self>, AunError> {
+        client
+            .inner
+            .ensure_tenant(aun_common::tenant::DEFAULT_TENANT_ID)?;
+        Self::open_at(store_path, device_id, client)
+    }
     pub fn device_id(&self) -> String {
         self.inner.device_id().to_owned()
     }

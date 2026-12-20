@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::AunError;
 use crate::api::{ApiClient, ApiClientConfig};
 use crate::platform::{ForeignSecureStorage, SecureStorage};
+use crate::tenant::Tenant;
 
 /// OAuth settings for one registered public client (Epic 9.1).
 #[derive(Debug, Clone, uniffi::Record)]
@@ -165,7 +166,28 @@ fn http() -> Result<reqwest::Client, AunError> {
     ))?)
 }
 
+/// Builds a tenant's [`AuthManager`] from its sign-in host's
+/// `/.well-known/oauth-authorization-server`. See [`AuthManager::for_tenant`].
+#[uniffi::export(async_runtime = "tokio", default(install_id = None))]
+pub async fn auth_manager_discover_for_tenant(
+    tenant: Arc<Tenant>,
+    client_id: String,
+    redirect_uri: String,
+    scopes: Vec<String>,
+    storage: Arc<dyn SecureStorage>,
+    install_id: Option<String>,
+) -> Result<Arc<AuthManager>, AunError> {
+    let http = http()?;
+    let issuer = tenant.inner.auth_url();
+    let mut cfg = aun_auth::OAuthConfig::discover(&http, &issuer, client_id, redirect_uri, scopes).await?;
+    cfg.install_id = install_id;
+    AuthManager::build(Some(tenant), cfg, storage)
+}
+
+/// Deprecated: use `auth_manager_discover_for_tenant`. Works for Al Ummah Now (`default`) only.
+///
 /// Builds an [`AuthManager`] from the issuer's `/.well-known/oauth-authorization-server`.
+#[deprecated(note = "use auth_manager_discover_for_tenant")]
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn auth_manager_discover(
     issuer: String,
@@ -176,38 +198,80 @@ pub async fn auth_manager_discover(
 ) -> Result<Arc<AuthManager>, AunError> {
     let http = http()?;
     let cfg = aun_auth::OAuthConfig::discover(&http, &issuer, client_id, redirect_uri, scopes).await?;
-    Ok(Arc::new(AuthManager {
-        inner: Arc::new(aun_auth::AuthManager::new(
-            aun_auth::OAuthClient::new(cfg, http),
-            Arc::new(ForeignSecureStorage(storage)),
-        )),
-    }))
+    AuthManager::build(None, cfg, storage)
+}
+
+impl AuthManager {
+    fn build(
+        tenant: Option<Arc<Tenant>>,
+        cfg: aun_auth::OAuthConfig,
+        storage: Arc<dyn SecureStorage>,
+    ) -> Result<Arc<Self>, AunError> {
+        let oauth = aun_auth::OAuthClient::new(cfg, http()?);
+        let storage = Arc::new(ForeignSecureStorage(storage));
+        let inner = match tenant {
+            Some(t) => aun_auth::AuthManager::for_tenant(
+                t.inner.clone(),
+                oauth,
+                storage,
+                Arc::new(aun_common::platform::SystemClock),
+            )?,
+            None => aun_auth::AuthManager::new(oauth, storage),
+        };
+        Ok(Arc::new(Self {
+            inner: Arc::new(inner),
+        }))
+    }
+}
+
+impl AuthConfig {
+    fn into_core(self) -> aun_auth::OAuthConfig {
+        let issuer = self.issuer.trim_end_matches('/').to_owned();
+        aun_auth::OAuthConfig {
+            authorization_endpoint: self
+                .authorization_endpoint
+                .unwrap_or_else(|| format!("{issuer}/authorize")),
+            token_endpoint: self.token_endpoint.unwrap_or_else(|| format!("{issuer}/token")),
+            device_authorization_endpoint: self.device_authorization_endpoint,
+            revocation_endpoint: self.revocation_endpoint,
+            issuer,
+            client_id: self.client_id,
+            redirect_uri: self.redirect_uri,
+            scopes: self.scopes,
+            install_id: self.install_id,
+        }
+    }
 }
 
 #[uniffi::export(async_runtime = "tokio")]
 impl AuthManager {
+    /// Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only, with the same stored
+    /// accounts as `for_tenant` with the tenant `default`.
+    #[deprecated(note = "use AuthManager::for_tenant")]
     #[uniffi::constructor]
     pub fn new(config: AuthConfig, storage: Arc<dyn SecureStorage>) -> Result<Arc<Self>, AunError> {
-        let issuer = config.issuer.trim_end_matches('/').to_owned();
-        let cfg = aun_auth::OAuthConfig {
-            authorization_endpoint: config
-                .authorization_endpoint
-                .unwrap_or_else(|| format!("{issuer}/authorize")),
-            token_endpoint: config.token_endpoint.unwrap_or_else(|| format!("{issuer}/token")),
-            device_authorization_endpoint: config.device_authorization_endpoint,
-            revocation_endpoint: config.revocation_endpoint,
-            issuer,
-            client_id: config.client_id,
-            redirect_uri: config.redirect_uri,
-            scopes: config.scopes,
-            install_id: config.install_id,
-        };
-        Ok(Arc::new(Self {
-            inner: Arc::new(aun_auth::AuthManager::new(
-                aun_auth::OAuthClient::new(cfg, http()?),
-                Arc::new(ForeignSecureStorage(storage)),
-            )),
-        }))
+        Self::build(None, config.into_core(), storage)
+    }
+
+    /// Sign-in for one tenant. `config.issuer` must be `tenant.auth_url()` and every endpoint on
+    /// one of the tenant's hosts. The tenant's accounts are stored apart, a token or stored session
+    /// of another tenant is refused (`wrong_tenant`), and clients from `api_client` send tokens to
+    /// the tenant's hosts only. Switching brand: create another manager.
+    #[uniffi::constructor]
+    pub fn for_tenant(
+        tenant: Arc<Tenant>,
+        config: AuthConfig,
+        storage: Arc<dyn SecureStorage>,
+    ) -> Result<Arc<Self>, AunError> {
+        Self::build(Some(tenant), config.into_core(), storage)
+    }
+
+    /// The tenant this manager signs in to.
+    pub fn tenant_id(&self) -> String {
+        self.inner
+            .tenant()
+            .map_or(aun_common::tenant::DEFAULT_TENANT_ID, |t| t.id())
+            .to_owned()
     }
 
     pub fn add_listener(&self, listener: Arc<dyn AuthListener>) {
@@ -335,7 +399,7 @@ impl AuthManager {
                     })?
             }
         };
-        let client = ApiClient::new(config, None)?;
+        let client = ApiClient::build(self.inner.tenant().cloned(), config, None)?;
         let tokens = aun_auth::AccountTokens::new(self.inner.clone(), user_id.clone());
         Ok(Arc::new(ApiClient {
             inner: client
@@ -385,6 +449,7 @@ mod tests {
                         expires_at_ms: None,
                         scope: None,
                     },
+                    tenant: None,
                 })
                 .unwrap();
         }

@@ -2,7 +2,7 @@
 
 use aun_common::short_links as core;
 
-/// Kind of entity addressed by a short link on `alummahnow.link`.
+/// Kind of entity addressed by a short link.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ShortLinkTarget {
     Video { id: String },
@@ -69,14 +69,20 @@ impl From<ShortLinkOptions> for core::ShortLinkOptions {
     }
 }
 
+/// Deprecated: use `Tenant`. Al Ummah Now's hosts only.
+///
 /// Resolves `https://[qa.|stage.]alummahnow.link` for an environment's site or API URL, or `None`.
+#[deprecated(note = "use Tenant")]
 #[uniffi::export]
 pub fn short_link_origin_for(site_or_api_url: String) -> Option<String> {
     core::short_link_origin_for(&site_or_api_url)
 }
 
+/// Deprecated: use `Tenant.short_link`. Al Ummah Now's hosts only.
+///
 /// Builds a short link (`https://[qa.|stage.]alummahnow.link/...`) for `target`, or `None` when
 /// `site_or_api_url` has no short-link domain or `target` carries an invalid ID/handle.
+#[deprecated(note = "use Tenant::short_link")]
 #[uniffi::export]
 pub fn short_link_for(
     site_or_api_url: String,
@@ -86,7 +92,10 @@ pub fn short_link_for(
     core::short_link_url(&site_or_api_url, &target.into(), &options.into())
 }
 
+/// Deprecated: use `Tenant.short_link`, then the page's own URL. Al Ummah Now's hosts only.
+///
 /// Builds a short link for a share sheet, falling back to `fallback_url` when unavailable.
+#[deprecated(note = "use Tenant::short_link")]
 #[uniffi::export]
 pub fn share_short_link(
     site_or_api_url: String,
@@ -97,7 +106,7 @@ pub fn share_short_link(
     core::share_short_link(&site_or_api_url, &fallback_url, &target.into(), &options.into())
 }
 
-/// Parses the path of an `alummahnow.link` URL (`/v/…`, `/s/…`, `/e/…`, `/@…`, `/c/…`, `/p/…`, `/l/…`).
+/// Parses the path of a short link (`/v/…`, `/s/…`, `/e/…`, `/@…`, `/c/…`, `/p/…`, `/l/…`).
 #[uniffi::export]
 pub fn parse_short_link_path(pathname: String) -> Option<ShortLinkTarget> {
     core::parse_short_link_path(&pathname).map(Into::into)

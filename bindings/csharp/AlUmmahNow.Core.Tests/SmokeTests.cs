@@ -90,6 +90,19 @@ public class SmokeTests
     }
 
     [Fact]
+    public void Tenants()
+    {
+        var tenant = new Tenant(new TenantConfig(Id: "testbrand", Auth: "auth.testbrand.test", Api: "api.testbrand.test"));
+        Assert.Equal("https://auth.testbrand.test", tenant.AuthUrl());
+        Assert.Equal("aun-tenants/testbrand/aun/auth/active", tenant.StorageKey("aun/auth/active"));
+        var auth = AuthManager.ForTenant(
+            tenant, new AuthConfig(tenant.AuthUrl(), "c", "app://cb", System.Array.Empty<string>(), null, null, null), new MemoryStorage());
+        Assert.Equal("testbrand", auth.TenantId());
+        var e = Assert.Throws<AunException.Unauthorized>(() => tenant.CheckToken("opaque"));
+        Assert.Equal("wrong_tenant", e.code);
+    }
+
+    [Fact]
     public void UploadEngineSurface()
     {
         var client = new ApiClient(new ApiClientConfig("http://127.0.0.1:9", "smoke", null, 2000, 1), null);

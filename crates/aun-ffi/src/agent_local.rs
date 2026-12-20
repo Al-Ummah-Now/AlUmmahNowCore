@@ -567,8 +567,17 @@ fn now_ms() -> i64 {
 
 #[uniffi::export]
 impl AgentActivityLog {
+    /// The tenant's log, kept at `tenant.path(file_path)`. See `open`.
+    #[uniffi::constructor]
+    pub fn open_for_tenant(tenant: Arc<crate::Tenant>, file_path: String) -> Result<Arc<Self>, AunError> {
+        Self::open(tenant.path(file_path)?)
+    }
+
+    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    ///
     /// Opens (or creates) the log at `file_path` (app support directory) and prunes rows older
     /// than 30 days. One open handle per file (`storage` error otherwise).
+    #[deprecated(note = "use AgentActivityLog::open_for_tenant")]
     #[uniffi::constructor]
     pub fn open(file_path: String) -> Result<Arc<Self>, AunError> {
         Ok(Arc::new(Self {

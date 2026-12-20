@@ -172,7 +172,15 @@ pub fn short_link_url(
     target: &ShortLinkTarget,
     options: &ShortLinkOptions,
 ) -> Option<String> {
-    let origin = short_link_origin_for(origin_or_site)?;
+    short_link_url_at(&short_link_origin_for(origin_or_site)?, target, options)
+}
+
+/// [`short_link_url`] on a known short-link `origin` (a tenant's own short domain).
+pub fn short_link_url_at(
+    origin: &str,
+    target: &ShortLinkTarget,
+    options: &ShortLinkOptions,
+) -> Option<String> {
     let path = short_link_path(target)?;
     let mut params: Vec<(String, String)> = Vec::new();
 

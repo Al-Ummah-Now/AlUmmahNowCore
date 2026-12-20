@@ -55,6 +55,7 @@ aun-upload = { workspace = true, features = ["watch"] }
 tokio = { workspace = true }
 tempfile = "3"
 wiremock = { workspace = true }
+base64 = "0.23"
 
 [lints.rust]
 missing_debug_implementations = "warn"

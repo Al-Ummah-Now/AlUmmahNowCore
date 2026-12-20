@@ -119,6 +119,19 @@ Swift sees `throws AunError`, Kotlin `AunException` subclasses, C# `AunException
 In-process fallbacks ship in Rust where possible (in-memory storage for tests, the software encoder
 backend, `reqwest` transfers) so every crate is testable without a device.
 
+### Tenants
+
+The app passes a `Tenant` (ID and hosts, from its brand file) to the `for_tenant` / `open_for_tenant`
+constructors. `aun_common::tenant` is the one place that decides where a tenant's data lives:
+
+| Tenant | Secure-storage key | File or folder `<dir>/<name>` |
+|---|---|---|
+| `default` (Al Ummah Now) | `aun/auth/…` | `<dir>/<name>` |
+| any other | `aun-tenants/<id>/aun/auth/…` | `<dir>/aun-tenants/<id>/<name>` |
+
+The `default` row never changes: installed apps depend on it. `ModelStore` (speech models) and
+`AgentOutputFolder` (the person's own folder) hold no brand data and take no tenant.
+
 ## 7. Target matrix
 
 | Target | Triple(s) | Artifact |
