@@ -26557,7 +26557,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_api_operations() != 5225) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_auth_manager_discover() != 57941) {
+    if (uniffi_aun_core_checksum_func_auth_manager_discover() != 26198) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_auth_manager_discover_for_tenant() != 6573) {
@@ -26734,13 +26734,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_parse_short_link_path() != 14437) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_share_short_link() != 6783) {
+    if (uniffi_aun_core_checksum_func_share_short_link() != 58154) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_short_link_for() != 34821) {
+    if (uniffi_aun_core_checksum_func_short_link_for() != 29054) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_short_link_origin_for() != 2436) {
+    if (uniffi_aun_core_checksum_func_short_link_origin_for() != 14168) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_compare_app_versions() != 40880) {
@@ -27361,7 +27361,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_tenant_id() != 20766) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_tenant_is_default() != 58292) {
+    if (uniffi_aun_core_checksum_method_tenant_is_default() != 44832) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_tenant_owns_url() != 58778) {
@@ -27490,7 +27490,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_uploadsourceopener_reopen() != 55556) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_agentactivitylog_open() != 44420) {
+    if (uniffi_aun_core_checksum_constructor_agentactivitylog_open() != 1375) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_agentactivitylog_open_for_tenant() != 25890) {
@@ -27502,16 +27502,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_constructor_agentmediahandles_new() != 63182) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_agentoutputfolder_open() != 46678) {
+    if (uniffi_aun_core_checksum_constructor_agentoutputfolder_open() != 38343) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_apiclient_for_tenant() != 39278) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_apiclient_new() != 53064) {
+    if (uniffi_aun_core_checksum_constructor_apiclient_new() != 3689) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_offlinequeue_open() != 15344) {
+    if (uniffi_aun_core_checksum_constructor_offlinequeue_open() != 18341) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_offlinequeue_open_for_tenant() != 19307) {
@@ -27520,10 +27520,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_constructor_authmanager_for_tenant() != 15001) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_authmanager_new() != 17604) {
+    if (uniffi_aun_core_checksum_constructor_authmanager_new() != 60693) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_offlinedownloadstore_open() != 33193) {
+    if (uniffi_aun_core_checksum_constructor_offlinedownloadstore_open() != 9913) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_offlinedownloadstore_open_for_tenant() != 10787) {
@@ -27541,7 +27541,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_constructor_playermachine_with_config() != 50602) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_offlinesyncengine_open() != 32484) {
+    if (uniffi_aun_core_checksum_constructor_offlinesyncengine_open() != 8548) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_offlinesyncengine_open_for_tenant() != 36997) {
@@ -27550,22 +27550,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_constructor_telemetryclient_for_tenant() != 54568) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_telemetryclient_new() != 51528) {
+    if (uniffi_aun_core_checksum_constructor_telemetryclient_new() != 47298) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_tenant_new() != 6943) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_updatechecker_new() != 62479) {
+    if (uniffi_aun_core_checksum_constructor_updatechecker_new() != 36300) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_uploadengine_new() != 19110) {
+    if (uniffi_aun_core_checksum_constructor_uploadengine_new() != 32125) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_uploadengine_open_for_tenant() != 40983) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_uploadengine_with_source_opener() != 40425) {
+    if (uniffi_aun_core_checksum_constructor_uploadengine_with_source_opener() != 48165) {
         return InitializationResult.apiChecksumMismatch
     }
 
