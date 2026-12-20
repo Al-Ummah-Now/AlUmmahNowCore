@@ -10,11 +10,11 @@ use crate::tenant::Tenant;
 /// OAuth settings for one registered public client (Epic 9.1).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AuthConfig {
-    /// e.g. `https://auth.qa.alummahnow.net`
+    /// e.g. `https://auth.example.org`
     pub issuer: String,
     /// e.g. `viewer-mobile`, `viewer-tv`, `studio-desktop`
     pub client_id: String,
-    /// e.g. `alummahnow://auth/callback`
+    /// e.g. `myapp://auth/callback`
     pub redirect_uri: String,
     pub scopes: Vec<String>,
     /// Endpoints; when `None`, `{issuer}/authorize` and `{issuer}/token` are used. Prefer
@@ -184,7 +184,7 @@ pub async fn auth_manager_discover_for_tenant(
     AuthManager::build(Some(tenant), cfg, storage)
 }
 
-/// Deprecated: use `auth_manager_discover_for_tenant`. Works for Al Ummah Now (`default`) only.
+/// Deprecated: use `auth_manager_discover_for_tenant`. Works for the tenant `default` only.
 ///
 /// Builds an [`AuthManager`] from the issuer's `/.well-known/oauth-authorization-server`.
 #[deprecated(note = "use auth_manager_discover_for_tenant")]
@@ -245,7 +245,7 @@ impl AuthConfig {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl AuthManager {
-    /// Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only, with the same stored
+    /// Deprecated: use `for_tenant`. Works for the tenant `default` only, with the same stored
     /// accounts as `for_tenant` with the tenant `default`.
     #[deprecated(note = "use AuthManager::for_tenant")]
     #[uniffi::constructor]

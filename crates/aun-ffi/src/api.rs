@@ -16,9 +16,9 @@ use crate::tenant::Tenant;
 /// Configuration for an [`ApiClient`].
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ApiClientConfig {
-    /// e.g. `https://videos.api.qa.alummahnow.net`
+    /// e.g. `https://videos.api.example.org`
     pub base_url: String,
-    /// App identifier prefix for the User-Agent, e.g. `AlUmmahNow-iOS/1.2.0`.
+    /// App identifier prefix for the User-Agent, e.g. `MyApp-iOS/1.2.0`.
     pub user_agent: Option<String>,
     /// `Accept-Language`, e.g. `ar`.
     pub locale: Option<String>,
@@ -337,7 +337,7 @@ impl ApiClient {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl ApiClient {
-    /// Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only; a token of another
+    /// Deprecated: use `for_tenant`. Works for the tenant `default` only; a token of another
     /// tenant is refused.
     #[deprecated(note = "use ApiClient::for_tenant")]
     #[uniffi::constructor]
@@ -423,7 +423,7 @@ pub struct OfflineQueue {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl OfflineQueue {
-    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    /// Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
     ///
     /// Opens (or creates) the queue persisted at `file_path` (app support directory) for
     /// `account_id` (the signed-in user id). Only that account's writes are replayed.

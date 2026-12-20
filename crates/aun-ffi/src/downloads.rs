@@ -481,7 +481,7 @@ impl OfflineDownloadStore {
         Self::open(tenant.path(path)?)
     }
 
-    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    /// Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
     #[deprecated(note = "use OfflineDownloadStore::open_for_tenant")]
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, AunError> {

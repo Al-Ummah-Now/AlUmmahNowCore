@@ -11,7 +11,7 @@ use crate::{AunError, ShortLinkOptions, ShortLinkTarget};
 /// (`videos.api.example.org`, https) or an origin (`http://127.0.0.1:8787` for local development).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TenantConfig {
-    /// The tenant's ID. Al Ummah Now is `default`: its files, keys and sign-ins stay where they are.
+    /// The tenant's ID. The first tenant is `default`: its files, keys and sign-ins stay where they are.
     pub id: String,
     /// The sign-in host (the OAuth issuer).
     pub auth: String,
@@ -61,7 +61,7 @@ impl Tenant {
         self.inner.id().to_owned()
     }
 
-    /// Whether this is `default` (Al Ummah Now), whose paths and keys have no tenant in them.
+    /// Whether this is `default`, whose paths and keys have no tenant in them.
     pub fn is_default(&self) -> bool {
         self.inner.is_default()
     }

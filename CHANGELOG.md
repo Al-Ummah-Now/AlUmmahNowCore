@@ -7,6 +7,13 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Changed
+
+- The doc comments of what Core exports name no brand: the deprecated `default`-only constructors
+  say "the tenant `default`", and examples use `example.org` and `MyApp`. They are kept in the
+  shipped library and in the Swift, Kotlin and C# bindings, so another brand's app no longer
+  carries "Al Ummah Now" in them. A test and a check on the Linux library keep it so.
+
 ## [0.4.0-rc.24] - 2026-12-20
 
 ### Fixed

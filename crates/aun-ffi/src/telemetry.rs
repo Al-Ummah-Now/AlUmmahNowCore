@@ -148,7 +148,7 @@ pub struct TelemetryAppInfo {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct TelemetryClientConfig {
     pub app: TelemetryAppInfo,
-    /// HTTPS ingest endpoint (e.g. `https://videos.api.alummahnow.net/api/telemetry/batches`).
+    /// HTTPS ingest endpoint (e.g. `https://videos.api.example.org/api/telemetry/batches`).
     /// When `None`, events are discarded by a no-op sink.
     #[uniffi(default = None)]
     pub ingest_url: Option<String>,
@@ -337,7 +337,7 @@ impl TelemetryClient {
         Self::new(config)
     }
 
-    /// Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only.
+    /// Deprecated: use `for_tenant`. Works for the tenant `default` only.
     #[deprecated(note = "use TelemetryClient::for_tenant")]
     #[uniffi::constructor]
     pub fn new(config: TelemetryClientConfig) -> Result<Arc<Self>, AunError> {
