@@ -7,6 +7,37 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- Tenants: more than one brand on one platform (wiki AUN-TENANTS §3.5), in Rust, Swift, Kotlin and C#.
+  The app passes the brand's ID and hosts; Core holds no brand. Al Ummah Now is the tenant `default`
+  and keeps every path, key and stored record as it was.
+  - `Tenant` (from `TenantConfig`): `auth_url`, `api_url`, `admin_api_url`, `web_url`, `owns_url`,
+    `path`, `storage_key`, `check_token`, `short_link`, `parse_short_link`.
+  - Constructors that take a tenant: `AuthManager.for_tenant`, `auth_manager_discover_for_tenant`,
+    `ApiClient.for_tenant`, `OfflineQueue.open_for_tenant`, `OfflineSyncEngine.open_for_tenant`,
+    `OfflineDownloadStore.open_for_tenant`, `UploadEngine.open_for_tenant`,
+    `TelemetryClient.for_tenant` and `AgentActivityLog.open_for_tenant`. Pass the paths the app has
+    always used: another tenant's data goes to `aun-tenants/<id>/` next to them.
+  - `AuthManager.tenant_id` and `ApiClient.tenant_id`.
+  - Refused with `Unauthorized`, code `wrong_tenant`: a token of another tenant (at sign-in, on
+    refresh and before any request), a stored session of another tenant (it reads as signed out), a
+    host that is not the tenant's, and a queue, offline store or upload engine given another tenant's
+    client. A tenant other than `default` needs the `tenant_id` claim in its tokens.
+
+### Changed
+
+- The constructors from before tenants existed, and `ApiClient.new`, refuse a token that names
+  another tenant than `default`. Today's tokens name none, so nothing changes for the apps.
+
+### Deprecated
+
+- `AuthManager.new`, `auth_manager_discover`, `ApiClient.new`, `OfflineQueue.open`,
+  `OfflineSyncEngine.open`, `OfflineDownloadStore.open`, `UploadEngine.new`,
+  `UploadEngine.with_source_opener`, `TelemetryClient.new`, `AgentActivityLog.open`,
+  `short_link_origin_for`, `short_link_for` and `share_short_link`. They keep working, for Al Ummah
+  Now only. UniFFI has no deprecation attribute, so the bindings say it in the documentation.
+
 ## [0.4.0-rc.22] - 2026-12-16
 
 ### Fixed

@@ -357,6 +357,14 @@ fn strip_private_prefix(path: &str) -> &str {
 }
 
 fn is_temp_or_manifest_path(rel_path: &str, manifest_file_name: &str) -> bool {
+    // Another tenant's downloads are never this store's orphans.
+    if rel_path
+        .split('/')
+        .next()
+        .is_some_and(|d| d.eq_ignore_ascii_case(aun_common::tenant::TENANTS_DIR))
+    {
+        return true;
+    }
     let file_name = rel_path.rsplit('/').next().unwrap_or(rel_path);
     let lower = file_name.to_ascii_lowercase();
     if file_name == manifest_file_name

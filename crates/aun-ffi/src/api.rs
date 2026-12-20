@@ -11,6 +11,7 @@ use aun_api::{OPERATIONS, OperationInfo, RequestSpec};
 use aun_common::Error;
 
 use crate::AunError;
+use crate::tenant::Tenant;
 
 /// Configuration for an [`ApiClient`].
 #[derive(Debug, Clone, uniffi::Record)]
@@ -303,10 +304,12 @@ pub struct ApiClient {
     pub(crate) inner: aun_api::ApiClient,
 }
 
-#[uniffi::export(async_runtime = "tokio")]
 impl ApiClient {
-    #[uniffi::constructor]
-    pub fn new(config: ApiClientConfig, tokens: Option<Arc<dyn TokenSource>>) -> Result<Arc<Self>, AunError> {
+    pub(crate) fn build(
+        tenant: Option<Arc<aun_common::tenant::Tenant>>,
+        config: ApiClientConfig,
+        tokens: Option<Arc<dyn TokenSource>>,
+    ) -> Result<Arc<Self>, AunError> {
         let mut c = aun_api::ApiConfig::new(config.base_url);
         if let Some(ua) = config.user_agent {
             c.user_agent = format!("{ua} aun-core/{}", aun_common::VERSION);
@@ -322,10 +325,41 @@ impl ApiClient {
             c.retry.max_attempts = n.max(1);
         }
         let mut inner = aun_api::ApiClient::new(c)?;
+        if let Some(t) = tenant {
+            inner = inner.with_tenant(t)?;
+        }
         if let Some(t) = tokens {
             inner = inner.with_auth(Arc::new(ForeignTokens(t)));
         }
         Ok(Arc::new(Self { inner }))
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl ApiClient {
+    /// Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only; a token of another
+    /// tenant is refused.
+    #[deprecated(note = "use ApiClient::for_tenant")]
+    #[uniffi::constructor]
+    pub fn new(config: ApiClientConfig, tokens: Option<Arc<dyn TokenSource>>) -> Result<Arc<Self>, AunError> {
+        Self::build(None, config, tokens)
+    }
+
+    /// A client for one tenant: `config.base_url` must be on one of its hosts (`tenant.api_url()`,
+    /// `tenant.admin_api_url()`), and a token of another tenant is refused before it is sent. For a
+    /// signed-in account use `AuthManager.api_client`.
+    #[uniffi::constructor]
+    pub fn for_tenant(
+        tenant: Arc<Tenant>,
+        config: ApiClientConfig,
+        tokens: Option<Arc<dyn TokenSource>>,
+    ) -> Result<Arc<Self>, AunError> {
+        Self::build(Some(tenant.inner.clone()), config, tokens)
+    }
+
+    /// The tenant this client calls.
+    pub fn tenant_id(&self) -> String {
+        self.inner.tenant_id().to_owned()
     }
 
     /// Initiates a batch with a fingerprint for each local file. JSON uses the OpenAPI batch
@@ -389,13 +423,31 @@ pub struct OfflineQueue {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl OfflineQueue {
+    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    ///
     /// Opens (or creates) the queue persisted at `file_path` (app support directory) for
     /// `account_id` (the signed-in user id). Only that account's writes are replayed.
+    #[deprecated(note = "use OfflineQueue::open_for_tenant")]
     #[uniffi::constructor]
     pub fn open(file_path: String, account_id: String) -> Result<Arc<Self>, AunError> {
         let store = Arc::new(aun_api::queue::FileQueueStore::new(file_path));
         Ok(Arc::new(Self {
             inner: aun_api::queue::OfflineQueue::open(store, account_id)?,
+        }))
+    }
+
+    /// The tenant's queue. Pass the same `file_path` for every tenant; it is kept at
+    /// `tenant.path(file_path)`. `flush` refuses a client of another tenant.
+    #[uniffi::constructor]
+    pub fn open_for_tenant(
+        tenant: Arc<Tenant>,
+        file_path: String,
+        account_id: String,
+    ) -> Result<Arc<Self>, AunError> {
+        let path = tenant.inner.path(&file_path)?;
+        let store = Arc::new(aun_api::queue::FileQueueStore::new(path));
+        Ok(Arc::new(Self {
+            inner: aun_api::queue::OfflineQueue::open(store, account_id)?.with_tenant(tenant.inner.id()),
         }))
     }
 

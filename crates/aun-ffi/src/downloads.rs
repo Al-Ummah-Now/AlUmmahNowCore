@@ -474,6 +474,15 @@ pub struct OfflineDownloadStore {
 
 #[uniffi::export]
 impl OfflineDownloadStore {
+    /// The tenant's manifest. Pass the same `path` for every tenant; it is kept at
+    /// `tenant.path(path)`. Keep the video files in that manifest's folder too.
+    #[uniffi::constructor]
+    pub fn open_for_tenant(tenant: Arc<crate::Tenant>, path: String) -> Result<Arc<Self>, AunError> {
+        Self::open(tenant.path(path)?)
+    }
+
+    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    #[deprecated(note = "use OfflineDownloadStore::open_for_tenant")]
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, AunError> {
         let store = core::DownloadStore::open(path).map_err(map_err)?;

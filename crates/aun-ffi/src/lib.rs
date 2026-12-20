@@ -4,6 +4,9 @@
 //! Generated bindings: Swift module `AunCore`, Kotlin package `net.alummahnow.core`,
 //! C# namespace `AlUmmahNow.Core`.
 
+// The constructors from before tenants existed stay exported until every app has moved.
+#![allow(deprecated)]
+
 uniffi::setup_scaffolding!("aun_core");
 
 mod agent_local;
@@ -25,6 +28,7 @@ mod search;
 mod short_links;
 mod sync;
 mod telemetry;
+mod tenant;
 mod updates;
 mod upload;
 mod visibility;
@@ -47,6 +51,7 @@ pub use search::*;
 pub use short_links::*;
 pub use sync::*;
 pub use telemetry::*;
+pub use tenant::*;
 pub use updates::*;
 pub use upload::*;
 pub use visibility::*;

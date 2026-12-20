@@ -323,6 +323,22 @@ pub struct TelemetryClient {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl TelemetryClient {
+    /// The tenant's telemetry: `ingest_url` must be on one of its hosts, and the buffer is kept at
+    /// `tenant.path(buffer_path)`.
+    #[uniffi::constructor]
+    pub fn for_tenant(
+        tenant: Arc<crate::Tenant>,
+        mut config: TelemetryClientConfig,
+    ) -> Result<Arc<Self>, AunError> {
+        if let Some(url) = config.ingest_url.as_deref().filter(|u| !u.trim().is_empty()) {
+            tenant.inner.ensure_owns(url)?;
+        }
+        config.buffer_path = config.buffer_path.map(|p| tenant.path(p)).transpose()?;
+        Self::new(config)
+    }
+
+    /// Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only.
+    #[deprecated(note = "use TelemetryClient::for_tenant")]
     #[uniffi::constructor]
     pub fn new(config: TelemetryClientConfig) -> Result<Arc<Self>, AunError> {
         let ingest_url = config

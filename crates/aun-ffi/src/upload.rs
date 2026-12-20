@@ -257,24 +257,8 @@ impl std::fmt::Debug for UploadEngine {
     }
 }
 
-#[uniffi::export(async_runtime = "tokio")]
 impl UploadEngine {
-    /// `client` must be bound to `account_id` (use `AuthManager.api_client(config, account_id)`).
-    /// `connectivity`: pass the OS adapter so Wi-Fi-only and offline waiting work.
-    #[uniffi::constructor]
-    pub fn new(
-        client: Arc<ApiClient>,
-        store_dir: String,
-        account_id: String,
-        config: UploadConfig,
-        connectivity: Option<Arc<dyn Connectivity>>,
-    ) -> Result<Arc<Self>, AunError> {
-        Self::with_source_opener(client, store_dir, account_id, config, connectivity, None)
-    }
-
-    /// Opens the queue and registers the opener before recovering uploads.
-    #[uniffi::constructor]
-    pub fn with_source_opener(
+    fn open_at(
         client: Arc<ApiClient>,
         store_dir: String,
         account_id: String,
@@ -311,6 +295,63 @@ impl UploadEngine {
             inner,
             watchers: Mutex::default(),
         }))
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl UploadEngine {
+    /// The tenant's upload queue. Pass the same `store_dir` for every tenant; it is kept at
+    /// `tenant.path(store_dir)`. `client` must be the same tenant's and bound to `account_id` (use
+    /// `AuthManager.api_client(config, account_id)`). `connectivity`: pass the OS adapter so
+    /// Wi-Fi-only and offline waiting work. `source_opener` reopens queued platform streams.
+    #[uniffi::constructor(default(connectivity = None, source_opener = None))]
+    pub fn open_for_tenant(
+        tenant: Arc<crate::Tenant>,
+        client: Arc<ApiClient>,
+        store_dir: String,
+        account_id: String,
+        config: UploadConfig,
+        connectivity: Option<Arc<dyn Connectivity>>,
+        source_opener: Option<Arc<dyn UploadSourceOpener>>,
+    ) -> Result<Arc<Self>, AunError> {
+        client.inner.ensure_tenant(tenant.inner.id())?;
+        let dir = tenant.path(store_dir)?;
+        Self::open_at(client, dir, account_id, config, connectivity, source_opener)
+    }
+
+    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    ///
+    /// `client` must be bound to `account_id` (use `AuthManager.api_client(config, account_id)`).
+    /// `connectivity`: pass the OS adapter so Wi-Fi-only and offline waiting work.
+    #[deprecated(note = "use UploadEngine::open_for_tenant")]
+    #[uniffi::constructor]
+    pub fn new(
+        client: Arc<ApiClient>,
+        store_dir: String,
+        account_id: String,
+        config: UploadConfig,
+        connectivity: Option<Arc<dyn Connectivity>>,
+    ) -> Result<Arc<Self>, AunError> {
+        Self::with_source_opener(client, store_dir, account_id, config, connectivity, None)
+    }
+
+    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    ///
+    /// Opens the queue and registers the opener before recovering uploads.
+    #[deprecated(note = "use UploadEngine::open_for_tenant")]
+    #[uniffi::constructor]
+    pub fn with_source_opener(
+        client: Arc<ApiClient>,
+        store_dir: String,
+        account_id: String,
+        config: UploadConfig,
+        connectivity: Option<Arc<dyn Connectivity>>,
+        source_opener: Option<Arc<dyn UploadSourceOpener>>,
+    ) -> Result<Arc<Self>, AunError> {
+        client
+            .inner
+            .ensure_tenant(aun_common::tenant::DEFAULT_TENANT_ID)?;
+        Self::open_at(client, store_dir, account_id, config, connectivity, source_opener)
     }
 
     /// Registers an opener. Call retry on any upload that already failed to reopen.

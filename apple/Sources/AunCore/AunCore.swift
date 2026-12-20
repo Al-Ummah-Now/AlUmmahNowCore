@@ -714,12 +714,26 @@ open class AgentActivityLog: AgentActivityLogProtocol, @unchecked Sendable {
 
     
     /**
+     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     *
      * Opens (or creates) the log at `file_path` (app support directory) and prunes rows older
      * than 30 days. One open handle per file (`storage` error otherwise).
      */
 public static func `open`(filePath: String)throws  -> AgentActivityLog  {
     return try  FfiConverterTypeAgentActivityLog_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
     uniffi_aun_core_fn_constructor_agentactivitylog_open(
+        FfiConverterString.lower(filePath),$0
+    )
+})
+}
+    
+    /**
+     * The tenant's log, kept at `tenant.path(file_path)`. See `open`.
+     */
+public static func openForTenant(tenant: Tenant, filePath: String)throws  -> AgentActivityLog  {
+    return try  FfiConverterTypeAgentActivityLog_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_agentactivitylog_open_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
         FfiConverterString.lower(filePath),$0
     )
 })
@@ -1403,6 +1417,11 @@ public protocol ApiClientProtocol: AnyObject, Sendable {
     func requestPath(call: PathCall) async throws  -> ApiResponse
     
     /**
+     * The tenant this client calls.
+     */
+    func tenantId()  -> String
+    
+    /**
      * Initiates a batch with a fingerprint for each local file. JSON uses the OpenAPI batch
      * initiate request and response shapes. Paths are read locally in the order of body.videos.
      */
@@ -1623,6 +1642,10 @@ open class ApiClient: ApiClientProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_aun_core_fn_clone_apiclient(self.handle, $0) }
     }
+    /**
+     * Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only; a token of another
+     * tenant is refused.
+     */
 public convenience init(config: ApiClientConfig, tokens: TokenSource?)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypeAunError_lift) {
@@ -1643,6 +1666,21 @@ public convenience init(config: ApiClientConfig, tokens: TokenSource?)throws  {
         try! rustCall { uniffi_aun_core_fn_free_apiclient(handle, $0) }
     }
 
+    
+    /**
+     * A client for one tenant: `config.base_url` must be on one of its hosts (`tenant.api_url()`,
+     * `tenant.admin_api_url()`), and a token of another tenant is refused before it is sent. For a
+     * signed-in account use `AuthManager.api_client`.
+     */
+public static func forTenant(tenant: Tenant, config: ApiClientConfig, tokens: TokenSource?)throws  -> ApiClient  {
+    return try  FfiConverterTypeApiClient_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_apiclient_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
+        FfiConverterTypeApiClientConfig_lower(config),
+        FfiConverterOptionTypeTokenSource.lower(tokens),$0
+    )
+})
+}
     
 
     
@@ -1685,6 +1723,17 @@ open func requestPath(call: PathCall)async throws  -> ApiResponse  {
             liftFunc: FfiConverterTypeApiResponse_lift,
             errorHandler: FfiConverterTypeAunError_lift
         )
+}
+    
+    /**
+     * The tenant this client calls.
+     */
+open func tenantId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_apiclient_tenant_id(
+            self.uniffiCloneHandle(),$0
+    )
+})
 }
     
     /**
@@ -2975,6 +3024,11 @@ public protocol AuthManagerProtocol: AnyObject, Sendable {
     func switchAccount(userId: String) throws  -> AccountInfo
     
     /**
+     * The tenant this manager signs in to.
+     */
+    func tenantId()  -> String
+    
+    /**
      * A valid access token for the given account, even when another account is active.
      * Set `force_refresh` to refresh after a 401. Returns `None` if the account is missing or
      * needs sign-in again.
@@ -3024,6 +3078,10 @@ open class AuthManager: AuthManagerProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_aun_core_fn_clone_authmanager(self.handle, $0) }
     }
+    /**
+     * Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only, with the same stored
+     * accounts as `for_tenant` with the tenant `default`.
+     */
 public convenience init(config: AuthConfig, storage: SecureStorage)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypeAunError_lift) {
@@ -3044,6 +3102,22 @@ public convenience init(config: AuthConfig, storage: SecureStorage)throws  {
         try! rustCall { uniffi_aun_core_fn_free_authmanager(handle, $0) }
     }
 
+    
+    /**
+     * Sign-in for one tenant. `config.issuer` must be `tenant.auth_url()` and every endpoint on
+     * one of the tenant's hosts. The tenant's accounts are stored apart, a token or stored session
+     * of another tenant is refused (`wrong_tenant`), and clients from `api_client` send tokens to
+     * the tenant's hosts only. Switching brand: create another manager.
+     */
+public static func forTenant(tenant: Tenant, config: AuthConfig, storage: SecureStorage)throws  -> AuthManager  {
+    return try  FfiConverterTypeAuthManager_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_authmanager_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
+        FfiConverterTypeAuthConfig_lower(config),
+        FfiConverterTypeSecureStorage_lower(storage),$0
+    )
+})
+}
     
 
     
@@ -3251,6 +3325,17 @@ open func switchAccount(userId: String)throws  -> AccountInfo  {
     uniffi_aun_core_fn_method_authmanager_switch_account(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(userId),$0
+    )
+})
+}
+    
+    /**
+     * The tenant this manager signs in to.
+     */
+open func tenantId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_authmanager_tenant_id(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -4341,9 +4426,25 @@ open class OfflineDownloadStore: OfflineDownloadStoreProtocol, @unchecked Sendab
     }
 
     
+    /**
+     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     */
 public static func `open`(path: String)throws  -> OfflineDownloadStore  {
     return try  FfiConverterTypeOfflineDownloadStore_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
     uniffi_aun_core_fn_constructor_offlinedownloadstore_open(
+        FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+    /**
+     * The tenant's manifest. Pass the same `path` for every tenant; it is kept at
+     * `tenant.path(path)`. Keep the video files in that manifest's folder too.
+     */
+public static func openForTenant(tenant: Tenant, path: String)throws  -> OfflineDownloadStore  {
+    return try  FfiConverterTypeOfflineDownloadStore_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_offlinedownloadstore_open_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
         FfiConverterString.lower(path),$0
     )
 })
@@ -4783,12 +4884,28 @@ open class OfflineQueue: OfflineQueueProtocol, @unchecked Sendable {
 
     
     /**
+     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     *
      * Opens (or creates) the queue persisted at `file_path` (app support directory) for
      * `account_id` (the signed-in user id). Only that account's writes are replayed.
      */
 public static func `open`(filePath: String, accountId: String)throws  -> OfflineQueue  {
     return try  FfiConverterTypeOfflineQueue_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
     uniffi_aun_core_fn_constructor_offlinequeue_open(
+        FfiConverterString.lower(filePath),
+        FfiConverterString.lower(accountId),$0
+    )
+})
+}
+    
+    /**
+     * The tenant's queue. Pass the same `file_path` for every tenant; it is kept at
+     * `tenant.path(file_path)`. `flush` refuses a client of another tenant.
+     */
+public static func openForTenant(tenant: Tenant, filePath: String, accountId: String)throws  -> OfflineQueue  {
+    return try  FfiConverterTypeOfflineQueue_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_offlinequeue_open_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
         FfiConverterString.lower(filePath),
         FfiConverterString.lower(accountId),$0
     )
@@ -5027,9 +5144,27 @@ open class OfflineSyncEngine: OfflineSyncEngineProtocol, @unchecked Sendable {
     }
 
     
+    /**
+     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     */
 public static func `open`(storePath: String, deviceId: String?, client: ApiClient)throws  -> OfflineSyncEngine  {
     return try  FfiConverterTypeOfflineSyncEngine_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
     uniffi_aun_core_fn_constructor_offlinesyncengine_open(
+        FfiConverterString.lower(storePath),
+        FfiConverterOptionString.lower(deviceId),
+        FfiConverterTypeApiClient_lower(client),$0
+    )
+})
+}
+    
+    /**
+     * The tenant's offline store. Pass the same `store_path` for every tenant; it is kept at
+     * `tenant.path(store_path)`. `client` must be the same tenant's.
+     */
+public static func openForTenant(tenant: Tenant, storePath: String, deviceId: String?, client: ApiClient)throws  -> OfflineSyncEngine  {
+    return try  FfiConverterTypeOfflineSyncEngine_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_offlinesyncengine_open_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
         FfiConverterString.lower(storePath),
         FfiConverterOptionString.lower(deviceId),
         FfiConverterTypeApiClient_lower(client),$0
@@ -6327,6 +6462,9 @@ open class TelemetryClient: TelemetryClientProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_aun_core_fn_clone_telemetryclient(self.handle, $0) }
     }
+    /**
+     * Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only.
+     */
 public convenience init(config: TelemetryClientConfig)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypeAunError_lift) {
@@ -6346,6 +6484,19 @@ public convenience init(config: TelemetryClientConfig)throws  {
         try! rustCall { uniffi_aun_core_fn_free_telemetryclient(handle, $0) }
     }
 
+    
+    /**
+     * The tenant's telemetry: `ingest_url` must be on one of its hosts, and the buffer is kept at
+     * `tenant.path(buffer_path)`.
+     */
+public static func forTenant(tenant: Tenant, config: TelemetryClientConfig)throws  -> TelemetryClient  {
+    return try  FfiConverterTypeTelemetryClient_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_telemetryclient_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
+        FfiConverterTypeTelemetryClientConfig_lower(config),$0
+    )
+})
+}
     
 
     
@@ -6524,6 +6675,321 @@ public func FfiConverterTypeTelemetryClient_lift(_ handle: UInt64) throws -> Tel
 #endif
 public func FfiConverterTypeTelemetryClient_lower(_ value: TelemetryClient) -> UInt64 {
     return FfiConverterTypeTelemetryClient.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One brand. Create it once at start (or when staff switch brand) and pass it to the `for_tenant`
+ * constructors. Anything of another tenant is refused with `Unauthorized`, code `wrong_tenant`.
+ */
+public protocol TenantProtocol: AnyObject, Sendable {
+    
+    func adminApiUrl()  -> String?
+    
+    /**
+     * The videos API origin, e.g. for `ApiClientConfig.base_url`.
+     */
+    func apiUrl()  -> String
+    
+    /**
+     * The sign-in origin, e.g. for `AuthConfig.issuer`. No trailing slash.
+     */
+    func authUrl()  -> String
+    
+    /**
+     * Throws `Unauthorized` (`wrong_tenant`) unless `token` is this tenant's. `default` also
+     * accepts a token that names no tenant; every other tenant needs the `tenant_id` claim.
+     */
+    func checkToken(token: String) throws 
+    
+    func id()  -> String
+    
+    /**
+     * Whether this is `default` (Al Ummah Now), whose paths and keys have no tenant in them.
+     */
+    func isDefault()  -> Bool
+    
+    /**
+     * Whether `url` is on one of this tenant's hosts.
+     */
+    func ownsUrl(url: String)  -> Bool
+    
+    /**
+     * What a link on this brand's short domain opens; `None` for any other link.
+     */
+    func parseShortLink(url: String)  -> ShortLinkTarget?
+    
+    /**
+     * Where this tenant keeps one of the app's own files or folders (caches, downloaded videos,
+     * drafts). Pass the path the app has always used: `default` gets it back unchanged, another
+     * tenant gets `<folder>/aun-tenants/<id>/<name>`. The `open_for_tenant` constructors do this
+     * themselves; a path that already went through here is accepted and not moved twice.
+     */
+    func path(path: String) throws  -> String
+    
+    /**
+     * A short link for `target`, or `None` when the brand has no short links or the ID is invalid.
+     */
+    func shortLink(target: ShortLinkTarget, options: ShortLinkOptions)  -> String?
+    
+    /**
+     * The same for a key in secure storage or preferences: unchanged for `default`,
+     * `aun-tenants/<id>/<key>` for another tenant.
+     */
+    func storageKey(key: String) throws  -> String
+    
+    func webUrl()  -> String?
+    
+}
+/**
+ * One brand. Create it once at start (or when staff switch brand) and pass it to the `for_tenant`
+ * constructors. Anything of another tenant is refused with `Unauthorized`, code `wrong_tenant`.
+ */
+open class Tenant: TenantProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aun_core_fn_clone_tenant(self.handle, $0) }
+    }
+    /**
+     * Throws `InvalidInput` for a bad ID or host.
+     */
+public convenience init(config: TenantConfig)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_tenant_new(
+        FfiConverterTypeTenantConfig_lower(config),$0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aun_core_fn_free_tenant(handle, $0) }
+    }
+
+    
+
+    
+open func adminApiUrl() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_admin_api_url(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The videos API origin, e.g. for `ApiClientConfig.base_url`.
+     */
+open func apiUrl() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_api_url(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The sign-in origin, e.g. for `AuthConfig.issuer`. No trailing slash.
+     */
+open func authUrl() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_auth_url(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Throws `Unauthorized` (`wrong_tenant`) unless `token` is this tenant's. `default` also
+     * accepts a token that names no tenant; every other tenant needs the `tenant_id` claim.
+     */
+open func checkToken(token: String)throws   {try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_tenant_check_token(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(token),$0
+    )
+}
+}
+    
+open func id() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_id(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Whether this is `default` (Al Ummah Now), whose paths and keys have no tenant in them.
+     */
+open func isDefault() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_is_default(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Whether `url` is on one of this tenant's hosts.
+     */
+open func ownsUrl(url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_owns_url(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),$0
+    )
+})
+}
+    
+    /**
+     * What a link on this brand's short domain opens; `None` for any other link.
+     */
+open func parseShortLink(url: String) -> ShortLinkTarget?  {
+    return try!  FfiConverterOptionTypeShortLinkTarget.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_parse_short_link(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),$0
+    )
+})
+}
+    
+    /**
+     * Where this tenant keeps one of the app's own files or folders (caches, downloaded videos,
+     * drafts). Pass the path the app has always used: `default` gets it back unchanged, another
+     * tenant gets `<folder>/aun-tenants/<id>/<name>`. The `open_for_tenant` constructors do this
+     * themselves; a path that already went through here is accepted and not moved twice.
+     */
+open func path(path: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_tenant_path(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+    /**
+     * A short link for `target`, or `None` when the brand has no short links or the ID is invalid.
+     */
+open func shortLink(target: ShortLinkTarget, options: ShortLinkOptions) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_short_link(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeShortLinkTarget_lower(target),
+        FfiConverterTypeShortLinkOptions_lower(options),$0
+    )
+})
+}
+    
+    /**
+     * The same for a key in secure storage or preferences: unchanged for `default`,
+     * `aun-tenants/<id>/<key>` for another tenant.
+     */
+open func storageKey(key: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_method_tenant_storage_key(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),$0
+    )
+})
+}
+    
+open func webUrl() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aun_core_fn_method_tenant_web_url(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTenant: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = Tenant
+
+    public static func lift(_ handle: UInt64) throws -> Tenant {
+        return Tenant(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: Tenant) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Tenant {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Tenant, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTenant_lift(_ handle: UInt64) throws -> Tenant {
+    return try FfiConverterTypeTenant.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTenant_lower(_ value: Tenant) -> UInt64 {
+    return FfiConverterTypeTenant.lower(value)
 }
 
 
@@ -7183,6 +7649,8 @@ open class UploadEngine: UploadEngineProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_aun_core_fn_clone_uploadengine(self.handle, $0) }
     }
     /**
+     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     *
      * `client` must be bound to `account_id` (use `AuthManager.api_client(config, account_id)`).
      * `connectivity`: pass the OS adapter so Wi-Fi-only and offline waiting work.
      */
@@ -7211,6 +7679,28 @@ public convenience init(client: ApiClient, storeDir: String, accountId: String, 
 
     
     /**
+     * The tenant's upload queue. Pass the same `store_dir` for every tenant; it is kept at
+     * `tenant.path(store_dir)`. `client` must be the same tenant's and bound to `account_id` (use
+     * `AuthManager.api_client(config, account_id)`). `connectivity`: pass the OS adapter so
+     * Wi-Fi-only and offline waiting work. `source_opener` reopens queued platform streams.
+     */
+public static func openForTenant(tenant: Tenant, client: ApiClient, storeDir: String, accountId: String, config: UploadConfig, connectivity: Connectivity? = nil, sourceOpener: UploadSourceOpener? = nil)throws  -> UploadEngine  {
+    return try  FfiConverterTypeUploadEngine_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
+    uniffi_aun_core_fn_constructor_uploadengine_open_for_tenant(
+        FfiConverterTypeTenant_lower(tenant),
+        FfiConverterTypeApiClient_lower(client),
+        FfiConverterString.lower(storeDir),
+        FfiConverterString.lower(accountId),
+        FfiConverterTypeUploadConfig_lower(config),
+        FfiConverterOptionTypeConnectivity.lower(connectivity),
+        FfiConverterOptionTypeUploadSourceOpener.lower(sourceOpener),$0
+    )
+})
+}
+    
+    /**
+     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     *
      * Opens the queue and registers the opener before recovering uploads.
      */
 public static func withSourceOpener(client: ApiClient, storeDir: String, accountId: String, config: UploadConfig, connectivity: Connectivity?, sourceOpener: UploadSourceOpener?)throws  -> UploadEngine  {
@@ -16489,6 +16979,128 @@ public func FfiConverterTypeTelemetryQoeSummary_lower(_ value: TelemetryQoeSumma
 
 
 /**
+ * The app's brand, from its checked copy of `brands.json`. A host is a name
+ * (`videos.api.example.org`, https) or an origin (`http://127.0.0.1:8787` for local development).
+ */
+public struct TenantConfig: Equatable, Hashable {
+    /**
+     * The tenant's ID. Al Ummah Now is `default`: its files, keys and sign-ins stay where they are.
+     */
+    public var id: String
+    /**
+     * The sign-in host (the OAuth issuer).
+     */
+    public var auth: String
+    /**
+     * The videos API host.
+     */
+    public var api: String
+    /**
+     * The admin API host, for staff apps.
+     */
+    public var adminApi: String?
+    /**
+     * The videos site host.
+     */
+    public var web: String?
+    /**
+     * The short-link domain. `None`: the brand has no short links.
+     */
+    public var shortLinks: String?
+    /**
+     * Domains that are this brand's alone (`zones` in the registry): every host under one is its
+     * own, so a client may call it.
+     */
+    public var zones: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The tenant's ID. Al Ummah Now is `default`: its files, keys and sign-ins stay where they are.
+         */id: String, 
+        /**
+         * The sign-in host (the OAuth issuer).
+         */auth: String, 
+        /**
+         * The videos API host.
+         */api: String, 
+        /**
+         * The admin API host, for staff apps.
+         */adminApi: String? = nil, 
+        /**
+         * The videos site host.
+         */web: String? = nil, 
+        /**
+         * The short-link domain. `None`: the brand has no short links.
+         */shortLinks: String? = nil, 
+        /**
+         * Domains that are this brand's alone (`zones` in the registry): every host under one is its
+         * own, so a client may call it.
+         */zones: [String] = []) {
+        self.id = id
+        self.auth = auth
+        self.api = api
+        self.adminApi = adminApi
+        self.web = web
+        self.shortLinks = shortLinks
+        self.zones = zones
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TenantConfig: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTenantConfig: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TenantConfig {
+        return
+            try TenantConfig(
+                id: FfiConverterString.read(from: &buf), 
+                auth: FfiConverterString.read(from: &buf), 
+                api: FfiConverterString.read(from: &buf), 
+                adminApi: FfiConverterOptionString.read(from: &buf), 
+                web: FfiConverterOptionString.read(from: &buf), 
+                shortLinks: FfiConverterOptionString.read(from: &buf), 
+                zones: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TenantConfig, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.auth, into: &buf)
+        FfiConverterString.write(value.api, into: &buf)
+        FfiConverterOptionString.write(value.adminApi, into: &buf)
+        FfiConverterOptionString.write(value.web, into: &buf)
+        FfiConverterOptionString.write(value.shortLinks, into: &buf)
+        FfiConverterSequenceString.write(value.zones, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTenantConfig_lift(_ buf: RustBuffer) throws -> TenantConfig {
+    return try FfiConverterTypeTenantConfig.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTenantConfig_lower(_ value: TenantConfig) -> RustBuffer {
+    return FfiConverterTypeTenantConfig.lower(value)
+}
+
+
+/**
  * A half-open range of UTF-16 code units, the unit `NSString`, Kotlin and C# strings index by.
  */
 public struct TextRange: Equatable, Hashable {
@@ -21081,7 +21693,7 @@ public func FfiConverterTypePlaylistSuggestionStatus_lower(_ value: PlaylistSugg
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
- * Kind of entity addressed by a short link on `alummahnow.link`.
+ * Kind of entity addressed by a short link.
  */
 
 public enum ShortLinkTarget: Equatable, Hashable {
@@ -25113,6 +25725,8 @@ public func apiOperations() -> [ApiOperation]  {
 })
 }
 /**
+ * Deprecated: use `auth_manager_discover_for_tenant`. Works for Al Ummah Now (`default`) only.
+ *
  * Builds an [`AuthManager`] from the issuer's `/.well-known/oauth-authorization-server`.
  */
 public func authManagerDiscover(issuer: String, clientId: String, redirectUri: String, scopes: [String], storage: SecureStorage)async throws  -> AuthManager  {
@@ -25120,6 +25734,24 @@ public func authManagerDiscover(issuer: String, clientId: String, redirectUri: S
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_aun_core_fn_func_auth_manager_discover(FfiConverterString.lower(issuer),FfiConverterString.lower(clientId),FfiConverterString.lower(redirectUri),FfiConverterSequenceString.lower(scopes),FfiConverterTypeSecureStorage_lower(storage)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_u64,
+            completeFunc: ffi_aun_core_rust_future_complete_u64,
+            freeFunc: ffi_aun_core_rust_future_free_u64,
+            liftFunc: FfiConverterTypeAuthManager_lift,
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+/**
+ * Builds a tenant's [`AuthManager`] from its sign-in host's
+ * `/.well-known/oauth-authorization-server`. See [`AuthManager::for_tenant`].
+ */
+public func authManagerDiscoverForTenant(tenant: Tenant, clientId: String, redirectUri: String, scopes: [String], storage: SecureStorage, installId: String? = nil)async throws  -> AuthManager  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_func_auth_manager_discover_for_tenant(FfiConverterTypeTenant_lower(tenant),FfiConverterString.lower(clientId),FfiConverterString.lower(redirectUri),FfiConverterSequenceString.lower(scopes),FfiConverterTypeSecureStorage_lower(storage),FfiConverterOptionString.lower(installId)
                 )
             },
             pollFunc: ffi_aun_core_rust_future_poll_u64,
@@ -25780,7 +26412,7 @@ public func searchMatches(text: String, query: String) -> Bool  {
 })
 }
 /**
- * Parses the path of an `alummahnow.link` URL (`/v/…`, `/s/…`, `/e/…`, `/@…`, `/c/…`, `/p/…`, `/l/…`).
+ * Parses the path of a short link (`/v/…`, `/s/…`, `/e/…`, `/@…`, `/c/…`, `/p/…`, `/l/…`).
  */
 public func parseShortLinkPath(pathname: String) -> ShortLinkTarget?  {
     return try!  FfiConverterOptionTypeShortLinkTarget.lift(try! rustCall() {
@@ -25790,6 +26422,8 @@ public func parseShortLinkPath(pathname: String) -> ShortLinkTarget?  {
 })
 }
 /**
+ * Deprecated: use `Tenant.short_link`, then the page's own URL. Al Ummah Now's hosts only.
+ *
  * Builds a short link for a share sheet, falling back to `fallback_url` when unavailable.
  */
 public func shareShortLink(siteOrApiUrl: String, fallbackUrl: String, target: ShortLinkTarget, options: ShortLinkOptions) -> String  {
@@ -25803,6 +26437,8 @@ public func shareShortLink(siteOrApiUrl: String, fallbackUrl: String, target: Sh
 })
 }
 /**
+ * Deprecated: use `Tenant.short_link`. Al Ummah Now's hosts only.
+ *
  * Builds a short link (`https://[qa.|stage.]alummahnow.link/...`) for `target`, or `None` when
  * `site_or_api_url` has no short-link domain or `target` carries an invalid ID/handle.
  */
@@ -25816,6 +26452,8 @@ public func shortLinkFor(siteOrApiUrl: String, target: ShortLinkTarget, options:
 })
 }
 /**
+ * Deprecated: use `Tenant`. Al Ummah Now's hosts only.
+ *
  * Resolves `https://[qa.|stage.]alummahnow.link` for an environment's site or API URL, or `None`.
  */
 public func shortLinkOriginFor(siteOrApiUrl: String) -> String?  {
@@ -25919,7 +26557,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_api_operations() != 5225) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_auth_manager_discover() != 24945) {
+    if (uniffi_aun_core_checksum_func_auth_manager_discover() != 57941) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_func_auth_manager_discover_for_tenant() != 6573) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_selftest_async_echo() != 26577) {
@@ -26090,16 +26731,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_func_search_matches() != 4190) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_parse_short_link_path() != 61256) {
+    if (uniffi_aun_core_checksum_func_parse_short_link_path() != 14437) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_share_short_link() != 17053) {
+    if (uniffi_aun_core_checksum_func_share_short_link() != 6783) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_short_link_for() != 29915) {
+    if (uniffi_aun_core_checksum_func_short_link_for() != 34821) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_func_short_link_origin_for() != 63329) {
+    if (uniffi_aun_core_checksum_func_short_link_origin_for() != 2436) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_func_compare_app_versions() != 40880) {
@@ -26163,6 +26804,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_request_path() != 9890) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_apiclient_tenant_id() != 2595) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_apiclient_upload_batch_initiate() != 18448) {
@@ -26391,6 +27035,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_authmanager_switch_account() != 40927) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_authmanager_tenant_id() != 10984) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_authmanager_token_for_account() != 8470) {
@@ -26699,6 +27346,42 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_telemetryclient_track_qoe() != 1415) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_method_tenant_admin_api_url() != 14726) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_api_url() != 45802) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_auth_url() != 12280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_check_token() != 21437) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_id() != 20766) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_is_default() != 58292) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_owns_url() != 58778) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_parse_short_link() != 5282) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_path() != 1861) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_short_link() != 62130) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_storage_key() != 47522) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_tenant_web_url() != 50707) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_method_updatechecker_allowed_download_url() != 6449) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -26807,7 +27490,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_uploadsourceopener_reopen() != 55556) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_agentactivitylog_open() != 36728) {
+    if (uniffi_aun_core_checksum_constructor_agentactivitylog_open() != 44420) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_agentactivitylog_open_for_tenant() != 25890) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_agentframedecoder_new() != 24470) {
@@ -26819,16 +27505,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_constructor_agentoutputfolder_open() != 46678) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_apiclient_new() != 27430) {
+    if (uniffi_aun_core_checksum_constructor_apiclient_for_tenant() != 39278) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_offlinequeue_open() != 47580) {
+    if (uniffi_aun_core_checksum_constructor_apiclient_new() != 53064) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_authmanager_new() != 64790) {
+    if (uniffi_aun_core_checksum_constructor_offlinequeue_open() != 15344) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_offlinedownloadstore_open() != 9574) {
+    if (uniffi_aun_core_checksum_constructor_offlinequeue_open_for_tenant() != 19307) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_authmanager_for_tenant() != 15001) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_authmanager_new() != 17604) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_offlinedownloadstore_open() != 33193) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_offlinedownloadstore_open_for_tenant() != 10787) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_mediacancel_new() != 53288) {
@@ -26843,19 +27541,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_constructor_playermachine_with_config() != 50602) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_offlinesyncengine_open() != 16548) {
+    if (uniffi_aun_core_checksum_constructor_offlinesyncengine_open() != 32484) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_telemetryclient_new() != 38006) {
+    if (uniffi_aun_core_checksum_constructor_offlinesyncengine_open_for_tenant() != 36997) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_telemetryclient_for_tenant() != 54568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_telemetryclient_new() != 51528) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_tenant_new() != 6943) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_constructor_updatechecker_new() != 62479) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_uploadengine_new() != 6121) {
+    if (uniffi_aun_core_checksum_constructor_uploadengine_new() != 19110) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_constructor_uploadengine_with_source_opener() != 53445) {
+    if (uniffi_aun_core_checksum_constructor_uploadengine_open_for_tenant() != 40983) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_constructor_uploadengine_with_source_opener() != 40425) {
         return InitializationResult.apiChecksumMismatch
     }
 

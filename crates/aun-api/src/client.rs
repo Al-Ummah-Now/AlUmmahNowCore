@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use aun_common::Error;
+use aun_common::tenant::{self, DEFAULT_TENANT_ID, Tenant};
 use reqwest::{Method, StatusCode, header};
 
 use crate::Result;
@@ -261,6 +262,8 @@ pub struct ApiClient {
     auth: Option<Arc<dyn AuthProvider>>,
     /// The account this client acts as, when bound to one.
     account_id: Option<String>,
+    /// The tenant this client calls; `None` is `default`.
+    tenant: Option<Arc<Tenant>>,
 }
 
 impl std::fmt::Debug for ApiClient {
@@ -269,6 +272,7 @@ impl std::fmt::Debug for ApiClient {
             .field("base_url", &self.config.base_url)
             .field("auth", &self.auth.is_some())
             .field("account_id", &self.account_id)
+            .field("tenant", &self.tenant_id())
             .finish()
     }
 }
@@ -357,7 +361,40 @@ impl ApiClient {
             http,
             auth: None,
             account_id: None,
+            tenant: None,
         })
+    }
+
+    /// Binds the client to one tenant: its base URL must be one of the tenant's hosts, and only
+    /// the tenant's own tokens are sent.
+    pub fn with_tenant(mut self, tenant: Arc<Tenant>) -> Result<Self> {
+        tenant.ensure_owns(&self.config.base_url)?;
+        self.tenant = Some(tenant);
+        Ok(self)
+    }
+
+    /// The tenant this client calls (`default` when none was given).
+    pub fn tenant_id(&self) -> &str {
+        self.tenant.as_ref().map_or(DEFAULT_TENANT_ID, |t| t.id())
+    }
+
+    /// Errors with `wrong_tenant` when this client calls another tenant than `tenant_id`.
+    pub fn ensure_tenant(&self, tenant_id: &str) -> Result<()> {
+        if self.tenant_id() == tenant_id {
+            return Ok(());
+        }
+        Err(tenant::wrong_tenant(format!(
+            "this API client is for tenant {}, not {tenant_id}",
+            self.tenant_id()
+        )))
+    }
+
+    /// Passes a token on only when it is this client's tenant's.
+    fn own_token(&self, token: Option<String>) -> Result<Option<String>> {
+        if let Some(t) = &token {
+            tenant::check_token(self.tenant_id(), t)?;
+        }
+        Ok(token)
     }
 
     /// Attaches the token provider used for authenticated calls and refresh-on-401.
@@ -384,16 +421,20 @@ impl ApiClient {
 
     /// The current bearer token, for requests made outside `execute` (TUS PATCHes).
     pub async fn bearer(&self) -> Option<String> {
-        match &self.auth {
+        let token = match &self.auth {
             Some(a) => a.access_token().await,
             None => None,
-        }
+        };
+        self.own_token(token)
+            .inspect_err(|e| tracing::warn!(error = %e, "token not sent"))
+            .ok()
+            .flatten()
     }
 
     /// Refreshes after a 401 seen outside `execute`.
     pub async fn refresh_bearer(&self) -> Result<Option<String>> {
         match &self.auth {
-            Some(a) => a.refresh().await,
+            Some(a) => self.own_token(a.refresh().await?),
             None => Ok(None),
         }
     }
@@ -444,6 +485,7 @@ impl ApiClient {
             (Some(a), mode) if mode != AuthMode::Anonymous => a.access_token().await,
             _ => None,
         };
+        token = self.own_token(token)?;
         // Checked before the first attempt so a bad marker never reaches the network.
         agent_header(req.agent_name.as_deref())?;
         if req.auth == AuthMode::Required && token.is_none() {
@@ -464,7 +506,7 @@ impl ApiClient {
                     let Some(auth) = &self.auth else {
                         return Err(e);
                     };
-                    match auth.refresh().await? {
+                    match self.own_token(auth.refresh().await?)? {
                         Some(t) => {
                             token = Some(t);
                             attempt -= 1; // the refresh retry doesn't count against the budget

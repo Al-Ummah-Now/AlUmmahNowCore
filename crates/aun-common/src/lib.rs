@@ -9,6 +9,7 @@ pub mod lock;
 pub mod platform;
 pub mod security;
 pub mod short_links;
+pub mod tenant;
 
 pub use error::{Error, Result};
 

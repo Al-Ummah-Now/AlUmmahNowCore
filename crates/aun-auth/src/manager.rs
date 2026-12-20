@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use aun_common::platform::{Clock, SecureStorage, SystemClock};
+use aun_common::tenant::Tenant;
 use aun_common::{Error, Result};
 use tokio_util::sync::CancellationToken;
 
@@ -67,6 +68,7 @@ struct LoginAttempt {
 pub struct AuthManager {
     oauth: OAuthClient,
     store: AccountStore,
+    tenant: Option<Arc<Tenant>>,
     clock: Arc<dyn Clock>,
     pending: Mutex<HashMap<String, LoginAttempt>>,
     /// Serialises refreshes so concurrent API calls trigger one token request (rotation-safe).
@@ -86,14 +88,62 @@ impl std::fmt::Debug for AuthManager {
 }
 
 impl AuthManager {
+    /// Sign-in for the tenant `default`. Prefer [`Self::for_tenant`].
     pub fn new(oauth: OAuthClient, storage: Arc<dyn SecureStorage>) -> Self {
         Self::with_clock(oauth, storage, Arc::new(SystemClock))
     }
 
     pub fn with_clock(oauth: OAuthClient, storage: Arc<dyn SecureStorage>, clock: Arc<dyn Clock>) -> Self {
+        Self::build(oauth, AccountStore::new(storage), None, clock)
+    }
+
+    /// Sign-in for one tenant: its own accounts, only its own tokens, and only its own sign-in
+    /// hosts (every endpoint in `oauth` must be one).
+    pub fn for_tenant(
+        tenant: Arc<Tenant>,
+        oauth: OAuthClient,
+        storage: Arc<dyn SecureStorage>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
+        let c = &oauth.config;
+        if c.issuer.trim_end_matches('/') != tenant.auth_url() {
+            return Err(aun_common::tenant::wrong_tenant(format!(
+                "issuer {:?} is not the sign-in host of tenant {}",
+                c.issuer,
+                tenant.id()
+            )));
+        }
+        let revocation = c.revocation_url();
+        for url in [
+            Some(&c.authorization_endpoint),
+            Some(&c.token_endpoint),
+            c.device_authorization_endpoint.as_ref(),
+            Some(&revocation),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            tenant.ensure_owns(url)?;
+        }
+        let store = AccountStore::for_tenant(storage, tenant.id())?;
+        Ok(Self::build(oauth, store, Some(tenant), clock))
+    }
+
+    /// The tenant given to [`Self::for_tenant`].
+    pub fn tenant(&self) -> Option<&Arc<Tenant>> {
+        self.tenant.as_ref()
+    }
+
+    fn build(
+        oauth: OAuthClient,
+        store: AccountStore,
+        tenant: Option<Arc<Tenant>>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             oauth,
-            store: AccountStore::new(storage),
+            store,
+            tenant,
             clock,
             pending: Mutex::new(HashMap::new()),
             refresh_lock: tokio::sync::Mutex::new(()),
@@ -211,6 +261,7 @@ impl AuthManager {
     }
 
     fn save_account(&self, tokens: TokenSet, step_up_for: Option<&str>) -> Result<AccountInfo> {
+        self.store.check_tokens(&tokens)?;
         let now = self.clock.now_ms();
         let mut info = identity_from_tokens(&tokens)?;
         let _guard = self
@@ -239,6 +290,7 @@ impl AuthManager {
         self.store.put(&StoredAccount {
             info: info.clone(),
             tokens,
+            tenant: None, // the store writes its own
         })?;
         self.store.set_active(Some(&info.user_id))?;
         Ok(info)
@@ -389,6 +441,10 @@ impl AuthManager {
             return self.mark_reauth(a).map(|_| None);
         };
         match self.oauth.refresh(&rt, self.clock.now_ms()).await {
+            Ok(t) if self.store.check_tokens(&t).is_err() => {
+                tracing::warn!("refused a refreshed token of another tenant");
+                self.mark_reauth(a).map(|_| None)
+            }
             Ok(t) => {
                 a.tokens = t;
                 if !self.put_if_present(&a)? {

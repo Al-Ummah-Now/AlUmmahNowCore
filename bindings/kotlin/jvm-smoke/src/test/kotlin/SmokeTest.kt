@@ -69,6 +69,16 @@ class SmokeTest {
         Unit
     }
 
+    @Test fun tenants() {
+        val tenant = Tenant(TenantConfig(id = "testbrand", auth = "auth.testbrand.test", api = "api.testbrand.test"))
+        assertEquals("https://auth.testbrand.test", tenant.authUrl())
+        assertEquals("/data/aun-tenants/testbrand/uploads", tenant.path("/data/uploads"))
+        val config = AuthConfig(tenant.authUrl(), "c", "app://cb", emptyList(), null, null, null)
+        assertEquals("testbrand", AuthManager.forTenant(tenant, config, memoryStorage()).tenantId())
+        val e = assertFailsWith<AunException.Unauthorized> { tenant.checkToken("opaque") }
+        assertEquals("wrong_tenant", e.code)
+    }
+
     @Test fun uploadEngineSurface() {
         val client = ApiClient(ApiClientConfig("http://127.0.0.1:9", "smoke", null, 2000uL, 1u), null)
         val dir = java.nio.file.Files.createTempDirectory("aun-upload").toString()

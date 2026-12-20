@@ -60,6 +60,19 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(selftestConnectivity(connectivity: Offline()), NetworkState(online: false, metered: true))
     }
 
+    func testTenants() throws {
+        let tenant = try Tenant(config: TenantConfig(id: "testbrand", auth: "auth.testbrand.test", api: "api.testbrand.test"))
+        XCTAssertEqual(tenant.authUrl(), "https://auth.testbrand.test")
+        XCTAssertEqual(try tenant.path(path: "/data/uploads"), "/data/aun-tenants/testbrand/uploads")
+        let config = AuthConfig(issuer: tenant.authUrl(), clientId: "c", redirectUri: "app://cb", scopes: [], authorizationEndpoint: nil, tokenEndpoint: nil, deviceAuthorizationEndpoint: nil)
+        let auth = try AuthManager.forTenant(tenant: tenant, config: config, storage: MemoryStorage())
+        XCTAssertEqual(auth.tenantId(), "testbrand")
+        XCTAssertThrowsError(try tenant.checkToken(token: "opaque")) { error in
+            guard case AunError.Unauthorized(let code, _) = error else { return XCTFail("unexpected \(error)") }
+            XCTAssertEqual(code, "wrong_tenant")
+        }
+    }
+
     func testApiClientSurface() async throws {
         XCTAssertTrue(apiOperations().contains { $0.path == "/api/videos/upload/initiate" })
         let client = try ApiClient(

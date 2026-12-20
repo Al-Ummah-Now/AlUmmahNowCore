@@ -120,6 +120,8 @@ pub struct FlushReport {
 
 /// The queue. Thread-safe; one per account.
 pub struct OfflineQueue {
+    /// Writes are replayed only to this tenant.
+    tenant_id: String,
     account_id: String,
     store: Arc<dyn QueueStore>,
     items: Mutex<Vec<QueuedWrite>>,
@@ -152,6 +154,7 @@ impl OfflineQueue {
         }
         let items = store.load()?;
         Ok(Self {
+            tenant_id: aun_common::tenant::DEFAULT_TENANT_ID.into(),
             account_id,
             store,
             items: Mutex::new(items),
@@ -163,6 +166,13 @@ impl OfflineQueue {
             },
             flushing: tokio::sync::Mutex::new(()),
         })
+    }
+
+    /// Makes this the queue of another tenant than `default`. Its store must be that tenant's own.
+    #[must_use]
+    pub fn with_tenant(mut self, tenant_id: impl Into<String>) -> Self {
+        self.tenant_id = tenant_id.into();
+        self
     }
 
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, Vec<QueuedWrite>>> {
@@ -263,6 +273,7 @@ impl OfflineQueue {
     /// Replays due writes in order. Safe to call often (on reconnect, app foreground, timer):
     /// concurrent calls are serialised.
     pub async fn flush(&self, client: &ApiClient) -> Result<FlushReport> {
+        client.ensure_tenant(&self.tenant_id)?;
         if client.account_id().is_some_and(|a| a != self.account_id) {
             return Err(Error::unauthorized(
                 "this API client is signed in as a different account than the queue".into(),
