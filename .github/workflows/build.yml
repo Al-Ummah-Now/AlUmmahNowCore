@@ -15,6 +15,12 @@ env:
   UNIFFI_BINDGEN_CS: v0.11.1+v0.31.0
   # Headers and glslc for whisper.cpp's Vulkan backend on Windows (the loader is opened at run time)
   VULKAN_SDK_VERSION: 1.4.328.1
+  # glslc and Vulkan headers for the Linux builds (conda-forge), pinned to what built v0.4.0-rc.22:
+  # whisper.cpp drops any shader whose compile prints to stderr and links the library anyway.
+  # v0.4.0-rc.23 got shaderc 2026.5 / glslang 16.7, lost the 16 set_rows_*_rte shaders, and its
+  # libaun_core.so could not be loaded. These are part of the Linux build cache key, so a change
+  # rebuilds whisper.cpp instead of reusing one built with other tools.
+  LINUX_VULKAN_TOOLS: shaderc==2026.4 glslang==16.6.0 spirv-tools==2026.4 libvulkan-headers==1.4.357.0 libvulkan-loader==1.4.357.0
 
 jobs:
   apple:
@@ -196,7 +202,7 @@ jobs:
         run: echo "version=${ImageVersion:-local}" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}-${{ steps.image.outputs.version }}
+          key: ${{ matrix.target }}-${{ steps.image.outputs.version }}-${{ env.LINUX_VULKAN_TOOLS }}
       - name: Install build tools for whisper.cpp
         uses: ./.github/actions/apt-install
         with:
@@ -207,7 +213,7 @@ jobs:
       - uses: mamba-org/setup-micromamba@v2
         with:
           environment-name: vulkan
-          create-args: -c conda-forge shaderc libvulkan-headers>=1.4 libvulkan-loader
+          create-args: -c conda-forge ${{ env.LINUX_VULKAN_TOOLS }}
           cache-environment: true
       - name: Point the build at the Vulkan headers and glslc
         run: |
@@ -222,6 +228,12 @@ jobs:
         run: |
           readelf -d target/${{ matrix.target }}/release/libaun_core.so | grep NEEDED
           ! readelf -d target/${{ matrix.target }}/release/libaun_core.so | grep NEEDED | grep -i vulkan
+      # A shader glslc could not compile is left out without failing the build; the .so then names
+      # its <shader>_data/_len symbols without defining them and does not load (v0.4.0-rc.23)
+      - name: Check libaun_core.so defines every Vulkan shader
+        run: |
+          missing=$(nm -D --undefined-only target/${{ matrix.target }}/release/libaun_core.so | awk '{print $2}' | grep -E '_(data|len)$' || true)
+          if [ -n "$missing" ]; then echo "::error::shaders missing from libaun_core.so:"; echo "$missing"; exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.rid }}

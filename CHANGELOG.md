@@ -7,6 +7,17 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.24] - 2026-12-20
+
+### Fixed
+
+- Linux (x64 and arm64): `libaun_core.so` in 0.4.0-rc.23 could not be loaded ("undefined symbol:
+  set_rows_f32_i32_rte_data"), so every call into Core from the NuGet package failed on Linux. A newer
+  glslc on the build runner (conda-forge shaderc 2026.5, glslang 16.7) failed 16 of whisper.cpp's
+  Vulkan shaders, which whisper.cpp leaves out without failing the build. The Linux build now pins
+  the glslc and Vulkan headers that built 0.4.0-rc.22, rebuilds whisper.cpp when they change, and
+  fails if the library is missing any shader. Windows, macOS, iOS and Android were not affected.
+
 ## [0.4.0-rc.23] - 2026-12-20
 
 ### Added
