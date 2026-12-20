@@ -319,7 +319,7 @@ impl UploadEngine {
         Self::open_at(client, dir, account_id, config, connectivity, source_opener)
     }
 
-    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    /// Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
     ///
     /// `client` must be bound to `account_id` (use `AuthManager.api_client(config, account_id)`).
     /// `connectivity`: pass the OS adapter so Wi-Fi-only and offline waiting work.
@@ -335,7 +335,7 @@ impl UploadEngine {
         Self::with_source_opener(client, store_dir, account_id, config, connectivity, None)
     }
 
-    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    /// Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
     ///
     /// Opens the queue and registers the opener before recovering uploads.
     #[deprecated(note = "use UploadEngine::open_for_tenant")]

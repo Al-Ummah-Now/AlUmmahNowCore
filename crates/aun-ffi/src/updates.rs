@@ -101,7 +101,7 @@ pub struct UpdateChecker {
 
 #[uniffi::export]
 impl UpdateChecker {
-    /// `repo`: this app's repo (`AlUmmahNowTools`, ...). `root_keys`: the repo's root public keys
+    /// `repo`: this app's repo name. `root_keys`: the repo's root public keys
     /// compiled into the build. `bundled_key_list` / `_sig`: the key list the build carries, so a
     /// first run trusts the release keys of its time. `state_json`: what [`Self::state_json`] gave last run.
     #[uniffi::constructor]

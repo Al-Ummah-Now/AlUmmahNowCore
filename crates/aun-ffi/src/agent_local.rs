@@ -207,7 +207,7 @@ pub struct AgentOutputFolder {
 
 #[uniffi::export]
 impl AgentOutputFolder {
-    /// Opens (creating if needed) e.g. `~/Movies/Al Ummah Now Studio`.
+    /// Opens (creating if needed) the app's Studio folder, e.g. `~/Movies/<app name> Studio`.
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, AunError> {
         Ok(Arc::new(Self {
@@ -573,7 +573,7 @@ impl AgentActivityLog {
         Self::open(tenant.path(file_path)?)
     }
 
-    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    /// Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
     ///
     /// Opens (or creates) the log at `file_path` (app support directory) and prunes rows older
     /// than 30 days. One open handle per file (`storage` error otherwise).

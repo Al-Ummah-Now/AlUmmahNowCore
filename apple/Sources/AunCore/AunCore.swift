@@ -714,7 +714,7 @@ open class AgentActivityLog: AgentActivityLogProtocol, @unchecked Sendable {
 
     
     /**
-     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     * Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
      *
      * Opens (or creates) the log at `file_path` (app support directory) and prunes rows older
      * than 30 days. One open handle per file (`storage` error otherwise).
@@ -1306,7 +1306,7 @@ open class AgentOutputFolder: AgentOutputFolderProtocol, @unchecked Sendable {
 
     
     /**
-     * Opens (creating if needed) e.g. `~/Movies/Al Ummah Now Studio`.
+     * Opens (creating if needed) the app's Studio folder, e.g. `~/Movies/<app name> Studio`.
      */
 public static func `open`(path: String)throws  -> AgentOutputFolder  {
     return try  FfiConverterTypeAgentOutputFolder_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
@@ -1643,7 +1643,7 @@ open class ApiClient: ApiClientProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_aun_core_fn_clone_apiclient(self.handle, $0) }
     }
     /**
-     * Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only; a token of another
+     * Deprecated: use `for_tenant`. Works for the tenant `default` only; a token of another
      * tenant is refused.
      */
 public convenience init(config: ApiClientConfig, tokens: TokenSource?)throws  {
@@ -3079,7 +3079,7 @@ open class AuthManager: AuthManagerProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_aun_core_fn_clone_authmanager(self.handle, $0) }
     }
     /**
-     * Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only, with the same stored
+     * Deprecated: use `for_tenant`. Works for the tenant `default` only, with the same stored
      * accounts as `for_tenant` with the tenant `default`.
      */
 public convenience init(config: AuthConfig, storage: SecureStorage)throws  {
@@ -4427,7 +4427,7 @@ open class OfflineDownloadStore: OfflineDownloadStoreProtocol, @unchecked Sendab
 
     
     /**
-     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     * Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
      */
 public static func `open`(path: String)throws  -> OfflineDownloadStore  {
     return try  FfiConverterTypeOfflineDownloadStore_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
@@ -4884,7 +4884,7 @@ open class OfflineQueue: OfflineQueueProtocol, @unchecked Sendable {
 
     
     /**
-     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     * Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
      *
      * Opens (or creates) the queue persisted at `file_path` (app support directory) for
      * `account_id` (the signed-in user id). Only that account's writes are replayed.
@@ -5145,7 +5145,7 @@ open class OfflineSyncEngine: OfflineSyncEngineProtocol, @unchecked Sendable {
 
     
     /**
-     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     * Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
      */
 public static func `open`(storePath: String, deviceId: String?, client: ApiClient)throws  -> OfflineSyncEngine  {
     return try  FfiConverterTypeOfflineSyncEngine_lift(try rustCallWithError(FfiConverterTypeAunError_lift) {
@@ -6463,7 +6463,7 @@ open class TelemetryClient: TelemetryClientProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_aun_core_fn_clone_telemetryclient(self.handle, $0) }
     }
     /**
-     * Deprecated: use `for_tenant`. Works for Al Ummah Now (`default`) only.
+     * Deprecated: use `for_tenant`. Works for the tenant `default` only.
      */
 public convenience init(config: TelemetryClientConfig)throws  {
     let handle =
@@ -6709,7 +6709,7 @@ public protocol TenantProtocol: AnyObject, Sendable {
     func id()  -> String
     
     /**
-     * Whether this is `default` (Al Ummah Now), whose paths and keys have no tenant in them.
+     * Whether this is `default`, whose paths and keys have no tenant in them.
      */
     func isDefault()  -> Bool
     
@@ -6864,7 +6864,7 @@ open func id() -> String  {
 }
     
     /**
-     * Whether this is `default` (Al Ummah Now), whose paths and keys have no tenant in them.
+     * Whether this is `default`, whose paths and keys have no tenant in them.
      */
 open func isDefault() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -7324,7 +7324,7 @@ open class UpdateChecker: UpdateCheckerProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_aun_core_fn_clone_updatechecker(self.handle, $0) }
     }
     /**
-     * `repo`: this app's repo (`AlUmmahNowTools`, ...). `root_keys`: the repo's root public keys
+     * `repo`: this app's repo name. `root_keys`: the repo's root public keys
      * compiled into the build. `bundled_key_list` / `_sig`: the key list the build carries, so a
      * first run trusts the release keys of its time. `state_json`: what [`Self::state_json`] gave last run.
      */
@@ -7649,7 +7649,7 @@ open class UploadEngine: UploadEngineProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_aun_core_fn_clone_uploadengine(self.handle, $0) }
     }
     /**
-     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     * Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
      *
      * `client` must be bound to `account_id` (use `AuthManager.api_client(config, account_id)`).
      * `connectivity`: pass the OS adapter so Wi-Fi-only and offline waiting work.
@@ -7699,7 +7699,7 @@ public static func openForTenant(tenant: Tenant, client: ApiClient, storeDir: St
 }
     
     /**
-     * Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+     * Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
      *
      * Opens the queue and registers the opener before recovering uploads.
      */
@@ -9338,11 +9338,11 @@ public func FfiConverterTypeApiCall_lower(_ value: ApiCall) -> RustBuffer {
  */
 public struct ApiClientConfig: Equatable, Hashable {
     /**
-     * e.g. `https://videos.api.qa.alummahnow.net`
+     * e.g. `https://videos.api.example.org`
      */
     public var baseUrl: String
     /**
-     * App identifier prefix for the User-Agent, e.g. `AlUmmahNow-iOS/1.2.0`.
+     * App identifier prefix for the User-Agent, e.g. `MyApp-iOS/1.2.0`.
      */
     public var userAgent: String?
     /**
@@ -9367,10 +9367,10 @@ public struct ApiClientConfig: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * e.g. `https://videos.api.qa.alummahnow.net`
+         * e.g. `https://videos.api.example.org`
          */baseUrl: String, 
         /**
-         * App identifier prefix for the User-Agent, e.g. `AlUmmahNow-iOS/1.2.0`.
+         * App identifier prefix for the User-Agent, e.g. `MyApp-iOS/1.2.0`.
          */userAgent: String?, 
         /**
          * `Accept-Language`, e.g. `ar`.
@@ -9676,7 +9676,7 @@ public func FfiConverterTypeApiResponse_lower(_ value: ApiResponse) -> RustBuffe
  */
 public struct AuthConfig: Equatable, Hashable {
     /**
-     * e.g. `https://auth.qa.alummahnow.net`
+     * e.g. `https://auth.example.org`
      */
     public var issuer: String
     /**
@@ -9684,7 +9684,7 @@ public struct AuthConfig: Equatable, Hashable {
      */
     public var clientId: String
     /**
-     * e.g. `alummahnow://auth/callback`
+     * e.g. `myapp://auth/callback`
      */
     public var redirectUri: String
     public var scopes: [String]
@@ -9709,13 +9709,13 @@ public struct AuthConfig: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * e.g. `https://auth.qa.alummahnow.net`
+         * e.g. `https://auth.example.org`
          */issuer: String, 
         /**
          * e.g. `viewer-mobile`, `viewer-tv`, `studio-desktop`
          */clientId: String, 
         /**
-         * e.g. `alummahnow://auth/callback`
+         * e.g. `myapp://auth/callback`
          */redirectUri: String, scopes: [String], 
         /**
          * Endpoints; when `None`, `{issuer}/authorize` and `{issuer}/token` are used. Prefer
@@ -16584,7 +16584,7 @@ public func FfiConverterTypeTelemetryBreadcrumb_lower(_ value: TelemetryBreadcru
 public struct TelemetryClientConfig: Equatable, Hashable {
     public var app: TelemetryAppInfo
     /**
-     * HTTPS ingest endpoint (e.g. `https://videos.api.alummahnow.net/api/telemetry/batches`).
+     * HTTPS ingest endpoint (e.g. `https://videos.api.example.org/api/telemetry/batches`).
      * When `None`, events are discarded by a no-op sink.
      */
     public var ingestUrl: String?
@@ -16614,7 +16614,7 @@ public struct TelemetryClientConfig: Equatable, Hashable {
     // declare one manually.
     public init(app: TelemetryAppInfo, 
         /**
-         * HTTPS ingest endpoint (e.g. `https://videos.api.alummahnow.net/api/telemetry/batches`).
+         * HTTPS ingest endpoint (e.g. `https://videos.api.example.org/api/telemetry/batches`).
          * When `None`, events are discarded by a no-op sink.
          */ingestUrl: String? = nil, 
         /**
@@ -16984,7 +16984,7 @@ public func FfiConverterTypeTelemetryQoeSummary_lower(_ value: TelemetryQoeSumma
  */
 public struct TenantConfig: Equatable, Hashable {
     /**
-     * The tenant's ID. Al Ummah Now is `default`: its files, keys and sign-ins stay where they are.
+     * The tenant's ID. The first tenant is `default`: its files, keys and sign-ins stay where they are.
      */
     public var id: String
     /**
@@ -17017,7 +17017,7 @@ public struct TenantConfig: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * The tenant's ID. Al Ummah Now is `default`: its files, keys and sign-ins stay where they are.
+         * The tenant's ID. The first tenant is `default`: its files, keys and sign-ins stay where they are.
          */id: String, 
         /**
          * The sign-in host (the OAuth issuer).
@@ -25725,7 +25725,7 @@ public func apiOperations() -> [ApiOperation]  {
 })
 }
 /**
- * Deprecated: use `auth_manager_discover_for_tenant`. Works for Al Ummah Now (`default`) only.
+ * Deprecated: use `auth_manager_discover_for_tenant`. Works for the tenant `default` only.
  *
  * Builds an [`AuthManager`] from the issuer's `/.well-known/oauth-authorization-server`.
  */
@@ -26422,7 +26422,7 @@ public func parseShortLinkPath(pathname: String) -> ShortLinkTarget?  {
 })
 }
 /**
- * Deprecated: use `Tenant.short_link`, then the page's own URL. Al Ummah Now's hosts only.
+ * Deprecated: use `Tenant.short_link`, then the page's own URL. The `default` tenant's hosts only.
  *
  * Builds a short link for a share sheet, falling back to `fallback_url` when unavailable.
  */
@@ -26437,9 +26437,9 @@ public func shareShortLink(siteOrApiUrl: String, fallbackUrl: String, target: Sh
 })
 }
 /**
- * Deprecated: use `Tenant.short_link`. Al Ummah Now's hosts only.
+ * Deprecated: use `Tenant.short_link`. The `default` tenant's hosts only.
  *
- * Builds a short link (`https://[qa.|stage.]alummahnow.link/...`) for `target`, or `None` when
+ * Builds a short link on the `default` tenant's short-link host for `target`, or `None` when
  * `site_or_api_url` has no short-link domain or `target` carries an invalid ID/handle.
  */
 public func shortLinkFor(siteOrApiUrl: String, target: ShortLinkTarget, options: ShortLinkOptions) -> String?  {
@@ -26452,9 +26452,9 @@ public func shortLinkFor(siteOrApiUrl: String, target: ShortLinkTarget, options:
 })
 }
 /**
- * Deprecated: use `Tenant`. Al Ummah Now's hosts only.
+ * Deprecated: use `Tenant`. The `default` tenant's hosts only.
  *
- * Resolves `https://[qa.|stage.]alummahnow.link` for an environment's site or API URL, or `None`.
+ * Resolves the `default` tenant's short-link host for an environment's site or API URL, or `None`.
  */
 public func shortLinkOriginFor(siteOrApiUrl: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {

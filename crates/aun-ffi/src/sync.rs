@@ -145,7 +145,7 @@ impl OfflineSyncEngine {
         Self::open_at(tenant.path(store_path)?, device_id, client)
     }
 
-    /// Deprecated: use `open_for_tenant`. Works for Al Ummah Now (`default`) only.
+    /// Deprecated: use `open_for_tenant`. Works for the tenant `default` only.
     #[deprecated(note = "use OfflineSyncEngine::open_for_tenant")]
     #[uniffi::constructor]
     pub fn open(

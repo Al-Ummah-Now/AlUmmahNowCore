@@ -230,6 +230,12 @@ jobs:
           ! readelf -d target/${{ matrix.target }}/release/libaun_core.so | grep NEEDED | grep -i vulkan
       # A shader glslc could not compile is left out without failing the build; the .so then names
       # its <shader>_data/_len symbols without defining them and does not load (v0.4.0-rc.23)
+      # Every brand's app ships this library: the docs kept in it (UniFFI metadata) name no brand
+      - name: Check libaun_core.so names no brand
+        run: |
+          if strings -n 6 target/${{ matrix.target }}/release/libaun_core.so | grep -i 'al ummah now'; then
+            echo "::error::libaun_core.so names a brand: reword the aun-ffi doc comments above"; exit 1
+          fi
       - name: Check libaun_core.so defines every Vulkan shader
         run: |
           missing=$(nm -D --undefined-only target/${{ matrix.target }}/release/libaun_core.so | awk '{print $2}' | grep -E '_(data|len)$' || true)

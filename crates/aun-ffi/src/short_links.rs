@@ -69,18 +69,18 @@ impl From<ShortLinkOptions> for core::ShortLinkOptions {
     }
 }
 
-/// Deprecated: use `Tenant`. Al Ummah Now's hosts only.
+/// Deprecated: use `Tenant`. The `default` tenant's hosts only.
 ///
-/// Resolves `https://[qa.|stage.]alummahnow.link` for an environment's site or API URL, or `None`.
+/// Resolves the `default` tenant's short-link host for an environment's site or API URL, or `None`.
 #[deprecated(note = "use Tenant")]
 #[uniffi::export]
 pub fn short_link_origin_for(site_or_api_url: String) -> Option<String> {
     core::short_link_origin_for(&site_or_api_url)
 }
 
-/// Deprecated: use `Tenant.short_link`. Al Ummah Now's hosts only.
+/// Deprecated: use `Tenant.short_link`. The `default` tenant's hosts only.
 ///
-/// Builds a short link (`https://[qa.|stage.]alummahnow.link/...`) for `target`, or `None` when
+/// Builds a short link on the `default` tenant's short-link host for `target`, or `None` when
 /// `site_or_api_url` has no short-link domain or `target` carries an invalid ID/handle.
 #[deprecated(note = "use Tenant::short_link")]
 #[uniffi::export]
@@ -92,7 +92,7 @@ pub fn short_link_for(
     core::short_link_url(&site_or_api_url, &target.into(), &options.into())
 }
 
-/// Deprecated: use `Tenant.short_link`, then the page's own URL. Al Ummah Now's hosts only.
+/// Deprecated: use `Tenant.short_link`, then the page's own URL. The `default` tenant's hosts only.
 ///
 /// Builds a short link for a share sheet, falling back to `fallback_url` when unavailable.
 #[deprecated(note = "use Tenant::short_link")]
