@@ -17,8 +17,11 @@ FFI; such changes are listed under **Breaking**.
   Vulkan shaders, which whisper.cpp leaves out without failing the build. The Linux build now pins
   the glslc and Vulkan headers that built 0.4.0-rc.22, rebuilds whisper.cpp when they change, and
   fails if the library is missing any shader. Windows, macOS, iOS and Android were not affected.
+- Skip 0.4.0-rc.23: its Linux libraries are broken. Use 0.4.0-rc.24, which has the same API.
 
 ## [0.4.0-rc.23] - 2026-12-20
+
+Do not use on Linux: its `libaun_core.so` cannot be loaded. Use 0.4.0-rc.24.
 
 ### Added
 
