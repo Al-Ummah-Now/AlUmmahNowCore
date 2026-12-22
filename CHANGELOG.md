@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.25] - 2026-12-22
+
 ### Fixed
 
 - Uploads start again by themselves when the video host loses them (#105). The host sometimes
