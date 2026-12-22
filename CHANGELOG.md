@@ -7,6 +7,15 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- Uploads start again by themselves when the video host loses them (#105). The host sometimes
+  answers 201 to a new TUS upload and then 404 to its first PATCH; two in a row ended the upload as
+  FAILED. While the server has accepted no byte, the engine now starts a new upload up to 4 times,
+  at once and then after 1, 3 and 8 seconds. Pause, cancel, going offline and Wi-Fi-only stop the
+  wait. Once bytes were accepted it still recovers once per run, and a deleted video or one of
+  another account still fails at once.
+
 ### Changed
 
 - The doc comments of what Core exports name no brand: the deprecated `default`-only constructors

@@ -558,6 +558,247 @@ async fn rate_limited_initiate_backs_off_instead_of_hammering() {
     engine.shutdown();
 }
 
+/// A video host that answers 201 to every create and then 404 to the first `lost` uploads.
+/// Upload n lives at `/api/videos/tus/up{n}`; `upload/resume` names the newest one.
+#[derive(Default)]
+struct LossyHost {
+    lost: usize,
+    /// PATCHes a lost upload accepts before it is gone.
+    accepts: usize,
+    creates: AtomicUsize,
+    patches: AtomicUsize,
+    resumes: AtomicUsize,
+    tus: Arc<TusState>,
+}
+
+struct Lossy(Arc<LossyHost>);
+impl Respond for Lossy {
+    fn respond(&self, req: &Request) -> ResponseTemplate {
+        let host = &self.0;
+        let path = req.url.path();
+        if path.starts_with("/api/videos/upload/resume/") {
+            host.resumes.fetch_add(1, Ordering::SeqCst);
+            let n = host.creates.load(Ordering::SeqCst);
+            return ResponseTemplate::new(200).set_body_json(json!({
+                "success": true,
+                "result": {"videoId": "v1", "tusSessionId": "s2", "tusUploadId": format!("up{n}"),
+                           "expiresAt": "2099-01-01T00:00:00Z", "chunkSize": 1, "resumable": true,
+                           "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}
+            }));
+        }
+        if req.method.as_str() == "POST" {
+            let n = host.creates.fetch_add(1, Ordering::SeqCst) + 1;
+            host.patches.store(0, Ordering::SeqCst);
+            host.tus.offset.store(0, Ordering::SeqCst);
+            host.tus.bytes.lock().unwrap().clear();
+            return ResponseTemplate::new(201)
+                .insert_header("Location", format!("/api/videos/tus/up{n}").as_str());
+        }
+        let n: usize = path.rsplit("up").next().unwrap().parse().unwrap();
+        let patched = host.patches.load(Ordering::SeqCst);
+        if req.method.as_str() != "PATCH" || (n <= host.lost && patched >= host.accepts) {
+            return ResponseTemplate::new(404);
+        }
+        host.patches.fetch_add(1, Ordering::SeqCst);
+        Patch(host.tus.clone()).respond(req)
+    }
+}
+
+async fn mount_lossy(server: &MockServer, lost: usize, accepts: usize) -> Arc<LossyHost> {
+    let host = Arc::new(LossyHost {
+        lost,
+        accepts,
+        ..Default::default()
+    });
+    mount_api(server, 1).await;
+    Mock::given(path_regex("^/api/videos/(tus|upload/resume/)"))
+        .respond_with(Lossy(host.clone()))
+        .mount(server)
+        .await;
+    host
+}
+
+async fn wait_for_resumes(host: &LossyHost, want: usize) {
+    for _ in 0..400 {
+        if host.resumes.load(Ordering::SeqCst) >= want {
+            tokio::time::sleep(Duration::from_millis(100)).await; // the engine is in its wait now
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("upload/resume was not asked {want} times");
+}
+
+/// Waits of 30 s and more, so a test that gets past one did not sit it out.
+fn long_waits() -> UploadConfig {
+    UploadConfig {
+        retry_base: Duration::from_secs(60),
+        ..cfg()
+    }
+}
+
+#[tokio::test]
+async fn two_lost_uploads_in_a_row_then_success() {
+    let server = MockServer::start().await;
+    let host = mount_lossy(&server, 2, 0).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 300 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!(host.creates.load(Ordering::SeqCst), 3);
+    assert_eq!(m.attempts, 0);
+    assert_eq!(m.last_error, None);
+    assert_eq!(*host.tus.bytes.lock().unwrap(), std::fs::read(&file).unwrap());
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn always_lost_upload_fails_after_the_last_try() {
+    let server = MockServer::start().await;
+    let host = mount_lossy(&server, usize::MAX, 0).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 300 * KIB);
+    let mut c = cfg();
+    c.retry_base = Duration::from_millis(40);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", c).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    let started = std::time::Instant::now();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Failed).await;
+    assert!(
+        started.elapsed() >= Duration::from_millis(20 + 60 + 160),
+        "waits grow"
+    );
+    tokio::time::sleep(Duration::from_millis(700)).await; // a scheduler tick passes
+    assert_eq!(host.creates.load(Ordering::SeqCst), 5); // the first and 4 recoveries
+    assert_eq!(host.resumes.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        m.last_error.as_deref(),
+        Some("not found: TUS PATCH: 404 Not Found")
+    );
+    assert_eq!(m.last_error_kind.as_deref(), Some("not_found"));
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn pause_and_cancel_stop_the_wait_after_a_lost_upload() {
+    let server = MockServer::start().await;
+    let host = mount_lossy(&server, 2, 0).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 300 * KIB);
+    let store = dir.path().join("q");
+    let engine = UploadEngine::open(api(&server), &store, "u1", long_waits()).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    wait_for_resumes(&host, 2).await; // the first recovery is immediate, the second waits
+    engine.pause(&id).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(engine.get(&id).unwrap().unwrap().state, UploadState::Paused);
+    assert_eq!(host.creates.load(Ordering::SeqCst), 2);
+
+    // Resuming does not sit out the old wait: that run has ended.
+    engine.resume(&id).unwrap();
+    wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!(host.creates.load(Ordering::SeqCst), 3);
+    engine.shutdown();
+
+    let server = MockServer::start().await;
+    let host = mount_lossy(&server, usize::MAX, 0).await;
+    let store = dir.path().join("q2");
+    let engine = UploadEngine::open(api(&server), &store, "u1", long_waits()).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    wait_for_resumes(&host, 2).await;
+    engine.cancel(&id).await.unwrap();
+    engine.shutdown();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let m = engine.get(&id).unwrap().unwrap();
+    assert_eq!(m.state, UploadState::Cancelled);
+    assert_eq!(m.last_error, None);
+    assert_eq!(host.creates.load(Ordering::SeqCst), 2);
+    // The run ended with the cancel: it no longer holds the store.
+    UploadEngine::open(api(&server), &store, "u1", cfg()).unwrap();
+}
+
+#[tokio::test]
+async fn metered_network_stops_the_wait_after_a_lost_upload() {
+    let server = MockServer::start().await;
+    let host = mount_lossy(&server, 2, 0).await;
+    let net = Arc::new(Net {
+        metered: AtomicBool::new(false),
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 300 * KIB);
+    let mut c = long_waits();
+    c.wifi_only = true;
+    let engine = UploadEngine::open_with(
+        api(&server),
+        dir.path().join("q"),
+        "u1",
+        c,
+        net.clone(),
+        Arc::new(SystemClock),
+    )
+    .unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    wait_for_resumes(&host, 2).await;
+    net.metered.store(true, Ordering::SeqCst);
+    wait_for(&engine, &id, UploadState::Waiting).await;
+    assert_eq!(host.creates.load(Ordering::SeqCst), 2);
+    net.metered.store(false, Ordering::SeqCst);
+    engine.poke();
+    wait_for(&engine, &id, UploadState::Done).await;
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn upload_lost_after_accepting_bytes_recovers_once_only() {
+    let server = MockServer::start().await;
+    let host = mount_lossy(&server, usize::MAX, 1).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 600 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Failed).await;
+    assert!(m.bytes_accepted);
+    assert_eq!(host.creates.load(Ordering::SeqCst), 2);
+    assert_eq!(host.resumes.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        m.last_error.as_deref(),
+        Some("not found: TUS PATCH: 404 Not Found")
+    );
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn lost_upload_of_a_deleted_or_foreign_video_fails_at_once() {
+    for (status, kind) in [(404, "not_found"), (403, "forbidden")] {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/videos/upload/resume/v1"))
+            .respond_with(
+                ResponseTemplate::new(status).set_body_json(json!({"success": false, "error": "refused"})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let host = mount_lossy(&server, usize::MAX, 0).await;
+        let dir = tempfile::tempdir().unwrap();
+        let file = video(dir.path(), "a.mp4", 64 * KIB);
+        let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", long_waits()).unwrap();
+        let id = engine.enqueue(request(&file)).unwrap();
+        engine.start();
+        let m = wait_for(&engine, &id, UploadState::Failed).await;
+        assert_eq!(m.last_error_kind.as_deref(), Some(kind));
+        assert_eq!(host.creates.load(Ordering::SeqCst), 1);
+        engine.shutdown();
+    }
+}
+
 struct SystemClockNow;
 impl SystemClockNow {
     fn now() -> i64 {
