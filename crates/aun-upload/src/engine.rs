@@ -29,6 +29,11 @@ use crate::tus::{TusClient, TusTarget};
 pub const MAX_PARALLEL: usize = 5;
 const MIN_CHUNK: u64 = 256 * 1024;
 const MAX_CHUNK: u64 = 64 * 1024 * 1024;
+/// Waits before each new upload while the host keeps losing uploads it accepted no byte of, in
+/// halves of `retry_base` (0, 1, 3 and 8 s by default). Its length is the number of recoveries.
+const LOST_UPLOAD_WAITS: [u32; 4] = [0, 1, 3, 8];
+/// How often a wait checks that the network still allows uploading.
+const NETWORK_CHECK: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone)]
 pub struct UploadConfig {
@@ -296,6 +301,7 @@ impl UploadEngine {
             target: None,
             upload_url: None,
             offset: 0,
+            bytes_accepted: false,
             chunk_size: 0,
             attempts: 0,
             last_error: None,
@@ -507,7 +513,9 @@ impl Inner {
         let m = uploads
             .get_mut(id)
             .ok_or_else(|| Error::not_found(format!("upload {id}")))?;
+        m.bytes_accepted |= m.offset > 0; // before `f`: it may reset the offset
         f(m);
+        m.bytes_accepted |= m.offset > 0;
         m.updated_at_ms = self.clock.now_ms();
         self.store.save(m)?;
         Ok(m.clone())
@@ -939,21 +947,40 @@ impl Inner {
     }
 
     async fn transfer(&self, id: &str, source: &OpenSource, cancel: &CancellationToken) -> Result<Outcome> {
+        let mut lost_empty = 0;
         let mut reauthorised = false;
         let mut refreshed = false;
         loop {
             match self.transfer_once(id, source, cancel).await {
-                // 404/410: the proxy session (or direct authorisation) is gone. Once per run.
-                Err(TransferError::Tus(Error::NotFound { .. } | Error::Http { status: 410, .. }))
-                    if !reauthorised =>
-                {
-                    reauthorised = true;
-                    let gone = self.snapshot(id)?.upload_url;
+                // 404/410: the proxy session (or direct authorisation) or the upload is gone. Once
+                // per run after the server accepted bytes; a few times, with growing waits, before
+                // that: the video host can answer 201 to a create and then not know the upload.
+                Err(TransferError::Tus(
+                    error @ (Error::NotFound { .. } | Error::Http { status: 410, .. }),
+                )) => {
+                    let m = self.snapshot(id)?;
+                    let wait = if m.bytes_accepted {
+                        if std::mem::replace(&mut reauthorised, true) {
+                            return Err(error);
+                        }
+                        0
+                    } else {
+                        let Some(wait) = LOST_UPLOAD_WAITS.get(lost_empty) else {
+                            return Err(error);
+                        };
+                        lost_empty += 1;
+                        *wait
+                    };
+                    let gone = m.upload_url;
+                    // Before the wait: a deleted, finished or foreign video is refused here at once
                     self.reauthorise(id).await?;
                     // The server still names the upload that just answered 404/410 (its bytes were
                     // lost, e.g. a video flagged needs_reupload): start a new one with the new session
                     if gone.is_some() && self.snapshot(id)?.upload_url == gone {
                         self.update(id, |m| m.upload_url = None)?;
+                    }
+                    if let Some(stopped) = self.wait_to_recover(id, wait, cancel).await {
+                        return Ok(stopped);
                     }
                 }
                 Err(TransferError::Tus(Error::Unauthorized { .. } | Error::Forbidden { .. }))
@@ -969,6 +996,33 @@ impl Inner {
                 }
                 Ok(outcome) => return Ok(outcome),
                 Err(TransferError::Tus(error) | TransferError::Local(error)) => return Err(error),
+            }
+        }
+    }
+
+    /// Waits `halves` of `retry_base`. Returns early with the outcome when the upload is paused,
+    /// cancelled or shut down, or when the network no longer allows uploading.
+    async fn wait_to_recover(&self, id: &str, halves: u32, cancel: &CancellationToken) -> Option<Outcome> {
+        let base = self
+            .cfg
+            .lock()
+            .map(|c| c.retry_base)
+            .unwrap_or(Duration::from_secs(2));
+        let until = tokio::time::Instant::now() + base.saturating_mul(halves) / 2;
+        loop {
+            if self.interrupted(id, cancel) {
+                return Some(Outcome::Interrupted);
+            }
+            if !self.can_run_now() {
+                return Some(Outcome::Waiting);
+            }
+            let left = until.saturating_duration_since(tokio::time::Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            tokio::select! {
+                () = tokio::time::sleep(left.min(NETWORK_CHECK)) => {}
+                () = cancel.cancelled() => {}
             }
         }
     }

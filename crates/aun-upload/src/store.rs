@@ -104,6 +104,9 @@ pub struct UploadManifest {
     pub target: Option<TusTarget>,
     pub upload_url: Option<String>,
     pub offset: u64,
+    /// The server accepted bytes of this file at some point, even if that upload was lost since.
+    #[serde(default)]
+    pub bytes_accepted: bool,
     pub chunk_size: u64,
     pub attempts: u32,
     pub last_error: Option<String>,
@@ -290,6 +293,7 @@ mod tests {
             target: None,
             upload_url: None,
             offset,
+            bytes_accepted: false,
             chunk_size: 1 << 20,
             attempts: 0,
             last_error: None,
@@ -306,6 +310,7 @@ mod tests {
         let mut legacy = serde_json::to_value(manifest("u-1", 0)).unwrap();
         let fields = legacy.as_object_mut().unwrap();
         fields.remove("source");
+        fields.remove("bytes_accepted");
         fields.remove("last_error_kind");
         fields.remove("last_error_code");
         fields.insert("state".into(), serde_json::json!("Failed"));
