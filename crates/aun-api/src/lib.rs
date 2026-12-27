@@ -10,6 +10,7 @@ pub mod notifications;
 pub mod playlist_suggest;
 pub mod playlists;
 pub mod queue;
+mod rows;
 mod tls;
 mod visibility;
 

@@ -11,6 +11,9 @@ FFI; such changes are listed under **Breaking**.
 
 - The notification list reads the server's rows. It expected numbers for the time and a `readAt` field, and failed
   as soon as there was one notification.
+- One row the client cannot read no longer fails a whole list of playlists, events, notifications, duplicate
+  groups or playlist suggestions: it is left out and logged. A list of several rows with none readable is still an
+  error. A playlist without a `channelId` reads as a personal one.
 
 ## [0.4.0-rc.26] - 2026-12-27
 

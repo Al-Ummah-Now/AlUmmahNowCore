@@ -155,6 +155,7 @@ pub struct PlaylistSuggestJob {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistSuggestionsPage {
+    #[serde(deserialize_with = "crate::rows::readable")]
     pub items: Vec<PlaylistSuggestionSummary>,
     pub next_cursor: Option<String>,
     pub last_scanned_at: Option<String>,
@@ -171,6 +172,7 @@ pub struct SuggestedVideo {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SuggestedVideos {
+    #[serde(deserialize_with = "crate::rows::readable")]
     pub items: Vec<SuggestedVideo>,
 }
 

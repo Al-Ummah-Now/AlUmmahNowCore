@@ -241,6 +241,7 @@ struct RawNotificationItem {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct RawNotificationPage {
+    #[serde(deserialize_with = "crate::rows::readable")]
     items: Vec<RawNotificationItem>,
     next_cursor: Option<String>,
     unread_count: u32,

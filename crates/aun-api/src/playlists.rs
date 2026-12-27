@@ -45,6 +45,7 @@ pub struct Playlist {
     pub thumbnail_url: Option<String>,
     pub user_id: String,
     /// Empty for a personal playlist.
+    #[serde(default)]
     pub channel_id: String,
     #[serde(default)]
     pub videos: Vec<String>,
@@ -91,6 +92,7 @@ pub struct PlaylistMetadata {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PlaylistPage {
+    #[serde(deserialize_with = "crate::rows::readable")]
     pub data: Vec<Playlist>,
     /// Empty after the last page.
     pub cursor: String,

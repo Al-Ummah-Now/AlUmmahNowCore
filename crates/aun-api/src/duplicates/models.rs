@@ -255,6 +255,7 @@ pub struct DuplicateResolution {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupsPage {
+    #[serde(deserialize_with = "crate::rows::readable")]
     pub items: Vec<GroupSummary>,
     pub next_cursor: Option<String>,
     pub last_scanned_at: Option<String>,
@@ -265,6 +266,7 @@ pub struct GroupsPage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashPage {
+    #[serde(deserialize_with = "crate::rows::readable")]
     pub items: Vec<TrashItem>,
     pub next_cursor: Option<String>,
     pub active_jobs: Vec<DuplicateJob>,
@@ -273,6 +275,7 @@ pub struct TrashPage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistGroupsPage {
+    #[serde(deserialize_with = "crate::rows::readable")]
     pub items: Vec<PlaylistGroup>,
     pub revision: String,
     pub next_cursor: Option<String>,

@@ -38,6 +38,7 @@ pub struct CalendarEvent {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CalendarEventsPage {
+    #[serde(deserialize_with = "crate::rows::readable")]
     pub items: Vec<CalendarEvent>,
     pub next_cursor: Option<String>,
 }
@@ -63,7 +64,7 @@ struct Envelope<T> {
 
 #[derive(Debug, Default, Deserialize)]
 struct FeaturesEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::rows::flags")]
     features: BTreeMap<String, bool>,
     #[serde(default)]
     result: Option<NestedFeatures>,
@@ -71,7 +72,7 @@ struct FeaturesEnvelope {
 
 #[derive(Debug, Default, Deserialize)]
 struct NestedFeatures {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::rows::flags")]
     features: BTreeMap<String, bool>,
 }
 
