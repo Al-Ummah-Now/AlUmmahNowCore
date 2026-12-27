@@ -383,7 +383,7 @@ impl Telemetry {
             .into_iter()
             .filter(|e| known.insert(e.id.clone()))
             .collect();
-        merged.extend(st.events.drain(..));
+        merged.append(&mut st.events);
         st.events = merged;
         st.previous_breadcrumbs = persisted.breadcrumbs;
         self.enforce_cap(&mut st);
