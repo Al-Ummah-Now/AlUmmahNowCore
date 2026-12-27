@@ -7,6 +7,8 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.26] - 2026-12-27
+
 ### Fixed
 
 - A pause or cancel at the wrong moment no longer gets lost (#107). The upload engine could overwrite
