@@ -16,7 +16,7 @@ mod engine;
 mod lww;
 mod model;
 pub mod store;
-pub mod time;
+pub use aun_common::time;
 mod transport;
 
 pub use engine::{SERVER_DEVICE, SyncChange, SyncConfig, SyncEngine, SyncListener, SyncReport};
