@@ -7,6 +7,16 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- A pause or cancel at the wrong moment no longer gets lost (#107). The upload engine could overwrite
+  it with its own next state: mostly during the request that opens the upload session, and just as an
+  upload began. A paused upload then showed Hashing, Initiating or Uploading with nothing running
+  until the app restarted, or went on by itself when the network came back; a cancelled one could
+  upload after all. Resuming right after a pause could get stuck the same way. The engine now changes
+  the state only while the upload is neither stopped nor finished.
+- Pausing an upload that already finished or failed no longer tells listeners it is paused.
+
 ## [0.4.0-rc.25] - 2026-12-22
 
 ### Fixed
