@@ -345,15 +345,9 @@ impl UploadEngine {
     }
 
     pub fn pause(&self, id: &str) -> Result<()> {
-        self.inner.update(id, |m| {
-            if !m.state.is_terminal() {
-                m.state = UploadState::Paused;
-            }
-        })?;
-        if let Some(t) = lock(&self.inner.running)?.get(id) {
-            t.cancel();
+        if self.inner.stop(id, UploadState::Paused)?.state == UploadState::Paused {
+            self.inner.emit_state(id, UploadState::Paused, None);
         }
-        self.inner.emit_state(id, UploadState::Paused, None);
         Ok(())
     }
 
@@ -384,16 +378,12 @@ impl UploadEngine {
 
     /// Cancels: stops the transfer and asks the server to discard the partial upload.
     pub async fn cancel(&self, id: &str) -> Result<()> {
-        match self.get(id)?.map(|m| m.state) {
-            Some(UploadState::Done) => {
-                return Err(Error::invalid_input("the upload already finished".into()));
-            }
-            Some(UploadState::Cancelled) => return Ok(()),
-            _ => {}
+        if self.get(id)?.is_some_and(|m| m.state == UploadState::Cancelled) {
+            return Ok(());
         }
-        let m = self.inner.update(id, |m| m.state = UploadState::Cancelled)?;
-        if let Some(t) = lock(&self.inner.running)?.get(id) {
-            t.cancel();
+        let m = self.inner.stop(id, UploadState::Cancelled)?;
+        if m.state == UploadState::Done {
+            return Err(Error::invalid_input("the upload already finished".into()));
         }
         if let (Some(target), Some(url)) = (&m.target, &m.upload_url) {
             let bearer = self.inner.api.bearer().await;
@@ -521,10 +511,50 @@ impl Inner {
         Ok(m.clone())
     }
 
-    fn set_state(&self, id: &str, state: UploadState) -> Result<UploadManifest> {
-        let m = self.update(id, |m| m.state = state)?;
-        self.emit_state(id, state, None);
-        Ok(m)
+    /// The user stops an upload: sets `state` (`Paused` or `Cancelled`) and ends its run as one
+    /// step under the uploads lock, so the run cannot change the state in between, not even when
+    /// a `resume` follows at once. A finished upload stays as it is; a failed one can be cancelled.
+    fn stop(&self, id: &str, state: UploadState) -> Result<UploadManifest> {
+        let running = lock(&self.running)?; // before `uploads`, as in `spawn_runnable`
+        self.update(id, |m| {
+            let failed = m.state == UploadState::Failed && state == UploadState::Cancelled;
+            if m.state.is_terminal() && !failed {
+                return;
+            }
+            m.state = state;
+            if let Some(t) = running.get(id) {
+                t.cancel();
+            }
+        })
+    }
+
+    /// A run changes its own upload: applies `f` under the uploads lock, or returns `None` and
+    /// changes nothing when the run was stopped (`cancel`) or the upload is paused or terminal.
+    fn advance(
+        &self,
+        id: &str,
+        cancel: &CancellationToken,
+        f: impl FnOnce(&mut UploadManifest),
+    ) -> Result<Option<UploadManifest>> {
+        let mut advanced = false;
+        let m = self.update(id, |m| {
+            // The token too: after pause and resume the state is `Queued`, for the next run
+            if cancel.is_cancelled() || m.state.is_terminal() || m.state == UploadState::Paused {
+                return;
+            }
+            f(m);
+            advanced = true;
+        })?;
+        Ok(advanced.then_some(m))
+    }
+
+    /// Moves a run on to `state`. False when it has to stop instead (see `advance`).
+    fn set_state(&self, id: &str, cancel: &CancellationToken, state: UploadState) -> Result<bool> {
+        let advanced = self.advance(id, cancel, |m| m.state = state)?.is_some();
+        if advanced {
+            self.emit_state(id, state, None);
+        }
+        Ok(advanced)
     }
 
     fn can_run_now(&self) -> bool {
@@ -613,24 +643,20 @@ impl Inner {
         match self.process(id, &cancel).await {
             Ok(Outcome::Done) | Ok(Outcome::Interrupted) => {}
             Ok(Outcome::Waiting) => {
-                let _ = self.set_state(id, UploadState::Waiting);
+                let _ = self.set_state(id, &cancel, UploadState::Waiting);
             }
-            Err(_) if cancel.is_cancelled() => {}
-            Err(e) => self.handle_error(id, e),
+            Err(e) => self.handle_error(id, &cancel, e),
         }
     }
 
-    fn handle_error(&self, id: &str, e: Error) {
+    fn handle_error(&self, id: &str, cancel: &CancellationToken, e: Error) {
         let (max_attempts, base) = self
             .cfg
             .lock()
             .map(|c| (c.max_attempts, c.retry_base))
             .unwrap_or((8, Duration::from_secs(2)));
         let now = self.clock.now_ms();
-        let result = self.update(id, |m| {
-            if m.state.is_terminal() || m.state == UploadState::Paused {
-                return;
-            }
+        let result = self.advance(id, cancel, |m| {
             m.last_error = Some(e.to_string());
             m.last_error_kind = Some(e.kind().into());
             m.last_error_code = e.code().map(str::to_owned);
@@ -658,7 +684,7 @@ impl Inner {
                 _ => m.state = UploadState::Failed,
             }
         });
-        if let Ok(m) = result {
+        if let Ok(Some(m)) = result {
             self.emit_state(id, m.state, Some(&e));
         }
     }
@@ -701,7 +727,9 @@ impl Inner {
         // 1. Checksum
         let compute = self.cfg.lock().map(|c| c.compute_checksum).unwrap_or(true);
         if compute && m.sha256.is_none() {
-            self.set_state(id, UploadState::Hashing)?;
+            if !self.set_state(id, cancel, UploadState::Hashing)? {
+                return Ok(Outcome::Interrupted);
+            }
             let source = source.clone();
             let token = cancel.clone();
             let hash = blocking(move || source.checksum(&token)).await?;
@@ -714,7 +742,9 @@ impl Inner {
         // 2. Upload session (never re-initiated once stored)
         let m = self.snapshot(id)?;
         if m.video_id.is_none() {
-            self.set_state(id, UploadState::Initiating)?;
+            if !self.set_state(id, cancel, UploadState::Initiating)? {
+                return Ok(Outcome::Interrupted);
+            }
             let fingerprint = {
                 let source = source.clone();
                 let path = m.request.file_path;
@@ -747,12 +777,16 @@ impl Inner {
             self.initiate(id, fingerprint).await?;
         } else if m.target.is_none() {
             // A re-upload into an existing video: its first session comes from upload/resume
-            self.set_state(id, UploadState::Initiating)?;
+            if !self.set_state(id, cancel, UploadState::Initiating)? {
+                return Ok(Outcome::Interrupted);
+            }
             self.reauthorise(id).await?;
         }
 
         // 3. TUS transfer
-        self.set_state(id, UploadState::Uploading)?;
+        if !self.set_state(id, cancel, UploadState::Uploading)? {
+            return Ok(Outcome::Interrupted);
+        }
         match self.transfer(id, &source, cancel).await? {
             Outcome::Done => {}
             other => return Ok(other),
@@ -764,7 +798,9 @@ impl Inner {
         }
 
         // 4. Complete
-        self.set_state(id, UploadState::Completing)?;
+        if !self.set_state(id, cancel, UploadState::Completing)? {
+            return Ok(Outcome::Interrupted);
+        }
         let m = self.snapshot(id)?;
         let video_id = m.video_id.clone().unwrap_or_default();
         self.api
@@ -779,10 +815,17 @@ impl Inner {
                 },
             )
             .await?;
-        self.update(id, |m| {
-            m.state = UploadState::Done;
-            m.clear_error();
+        // The server has the video, so a pause (or shutdown) during the request changes nothing.
+        // A cancel stays: the user was told the upload is cancelled.
+        let m = self.update(id, |m| {
+            if !m.state.is_terminal() {
+                m.state = UploadState::Done;
+                m.clear_error();
+            }
         })?;
+        if m.state != UploadState::Done {
+            return Ok(Outcome::Interrupted);
+        }
         self.emit_state(id, UploadState::Done, None);
         Ok(Outcome::Done)
     }

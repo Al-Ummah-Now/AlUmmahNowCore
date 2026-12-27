@@ -1684,3 +1684,257 @@ async fn batch_initiate_sends_a_fingerprint_for_each_file() {
         );
     }
 }
+
+type Hook = Box<dyn FnOnce(&UploadEngine, &str) + Send>;
+
+/// Runs an action on the upload at an exact point of its run, once.
+#[derive(Default)]
+struct At {
+    upload: std::sync::OnceLock<(UploadEngine, String)>,
+    hook: Mutex<Option<Hook>>,
+    ran: tokio::sync::Notify,
+}
+impl At {
+    fn new(hook: Hook) -> Arc<Self> {
+        Arc::new(Self {
+            hook: Mutex::new(Some(hook)),
+            ..Default::default()
+        })
+    }
+    /// Whether the hook ran now.
+    fn run(&self) -> bool {
+        let Some(hook) = self.hook.lock().unwrap().take() else {
+            return false;
+        };
+        let (engine, id) = self.upload.get().unwrap();
+        hook(engine, id);
+        self.ran.notify_one();
+        true
+    }
+    async fn wait(&self) {
+        tokio::time::timeout(Duration::from_secs(10), self.ran.notified())
+            .await
+            .expect("the hook never ran");
+    }
+}
+
+/// Runs the hook when the worker, not the scheduler, first asks for the network. The worker asks
+/// between checking for a pause and setting `Hashing`, with no await in between.
+struct NetHook {
+    at: Arc<At>,
+    online_after: bool,
+    scheduler: std::sync::OnceLock<tokio::task::Id>,
+}
+impl Connectivity for NetHook {
+    fn current(&self) -> NetworkState {
+        let task = tokio::task::id();
+        let worker = *self.scheduler.get_or_init(|| task) != task;
+        let ran = worker && self.at.run();
+        NetworkState {
+            online: !ran || self.online_after,
+            metered: false,
+        }
+    }
+}
+
+/// Runs the hook while the server handles a request, then answers it.
+struct Responding(Arc<At>, serde_json::Value);
+impl Respond for Responding {
+    fn respond(&self, _: &Request) -> ResponseTemplate {
+        self.0.run();
+        ResponseTemplate::new(200).set_body_json(json!({"success": true, "result": self.1}))
+    }
+}
+
+fn pause(engine: &UploadEngine, id: &str) {
+    engine.pause(id).unwrap();
+}
+
+/// `cancel` up to its first network wait: the state is set by then.
+fn cancel(engine: &UploadEngine, id: &str) {
+    use futures_util::FutureExt;
+    if let Some(result) = engine.cancel(id).now_or_never() {
+        result.unwrap();
+    }
+}
+
+/// Shuts the engine down, waits until its last run has ended (it holds the store until then) and
+/// returns the engine a restarted app would have.
+async fn restart(engine: &UploadEngine, server: &MockServer, store: &std::path::Path) -> UploadEngine {
+    engine.shutdown();
+    for _ in 0..400 {
+        if let Ok(engine) = UploadEngine::open(api(server), store, "u1", cfg()) {
+            return engine;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the run never ended");
+}
+
+fn state(engine: &UploadEngine, id: &str) -> UploadState {
+    engine.get(id).unwrap().unwrap().state
+}
+
+async fn stop_at_the_network_check(
+    online_after: bool,
+    stop: fn(&UploadEngine, &str),
+    want: UploadState,
+) -> (MockServer, tempfile::TempDir, UploadEngine, String) {
+    let server = MockServer::start().await;
+    mount_api(&server, u64::from(want == UploadState::Paused)).await;
+    mount_proxy(&server, Arc::new(TusState::default())).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 100 * KIB);
+    let at = At::new(Box::new(stop));
+    let engine = UploadEngine::open_with(
+        api(&server),
+        dir.path().join("q"),
+        "u1",
+        cfg(),
+        Arc::new(NetHook {
+            at: at.clone(),
+            online_after,
+            scheduler: Default::default(),
+        }),
+        Arc::new(SystemClock),
+    )
+    .unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    assert!(at.upload.set((engine.clone(), id.clone())).is_ok());
+    engine.start();
+    // The test runs on one thread, so it goes on only once the worker has awaited or ended.
+    at.wait().await;
+    assert_eq!(state(&engine, &id), want, "online after: {online_after}");
+    (server, dir, engine, id)
+}
+
+#[tokio::test]
+async fn pause_just_before_hashing_is_kept() {
+    let (_server, _dir, engine, id) = stop_at_the_network_check(true, pause, UploadState::Paused).await;
+    engine.resume(&id).unwrap();
+    wait_for(&engine, &id, UploadState::Done).await;
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn cancel_just_before_hashing_is_kept() {
+    let (server, dir, engine, id) = stop_at_the_network_check(true, cancel, UploadState::Cancelled).await;
+    let engine = restart(&engine, &server, &dir.path().join("q")).await;
+    assert_eq!(state(&engine, &id), UploadState::Cancelled);
+}
+
+#[tokio::test]
+async fn pause_and_cancel_as_the_network_goes_are_kept() {
+    let (_server, _dir, engine, id) = stop_at_the_network_check(false, pause, UploadState::Paused).await;
+    engine.resume(&id).unwrap();
+    wait_for(&engine, &id, UploadState::Done).await;
+    engine.shutdown();
+    let (_server, _dir, engine, _) = stop_at_the_network_check(false, cancel, UploadState::Cancelled).await;
+    engine.shutdown();
+}
+
+/// Uploads a small file, running `hook` while the server handles `initiate` or `complete`.
+async fn upload_with_hook(
+    server: &MockServer,
+    dir: &std::path::Path,
+    request_path: &str,
+    hook: Hook,
+) -> (Arc<At>, Arc<Events>, UploadEngine, String) {
+    let at = At::new(hook);
+    Mock::given(method("POST"))
+        .and(path(request_path))
+        .respond_with(Responding(
+            at.clone(),
+            json!({"videoId": "v1", "tusSessionId": "s1", "chunkSize": 1, "status": "processing", "message": "ok"}),
+        ))
+        .expect(1)
+        .mount(server)
+        .await;
+    mount_api(server, u64::from(!request_path.ends_with("initiate"))).await;
+    mount_proxy(server, Arc::new(TusState::default())).await;
+    let file = video(dir, "a.mp4", 100 * KIB);
+    let engine = UploadEngine::open(api(server), dir.join("q"), "u1", cfg()).unwrap();
+    let events = Arc::new(Events::default());
+    engine.add_listener(events.clone());
+    let id = engine.enqueue(request(&file)).unwrap();
+    assert!(at.upload.set((engine.clone(), id.clone())).is_ok());
+    engine.start();
+    at.wait().await;
+    (at, events, engine, id)
+}
+
+#[tokio::test]
+async fn pause_and_cancel_during_initiate_are_kept() {
+    for (stop, want) in [
+        (pause as fn(&UploadEngine, &str), UploadState::Paused),
+        (cancel, UploadState::Cancelled),
+    ] {
+        let server = MockServer::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, engine, id) =
+            upload_with_hook(&server, dir.path(), "/api/videos/upload/initiate", Box::new(stop)).await;
+        let restarted = restart(&engine, &server, &dir.path().join("q")).await;
+        let m = restarted.get(&id).unwrap().unwrap();
+        assert_eq!(m.state, want);
+        assert_eq!(m.video_id.as_deref(), Some("v1"), "the session is kept");
+        let sent = server.received_requests().await.unwrap();
+        assert!(
+            sent.iter().all(|r| r.url.path() != "/api/videos/tus"),
+            "no upload is created after a {want:?}"
+        );
+        if want == UploadState::Paused {
+            restarted.start();
+            restarted.resume(&id).unwrap();
+            wait_for(&restarted, &id, UploadState::Done).await;
+        }
+        restarted.shutdown();
+    }
+}
+
+#[tokio::test]
+async fn resume_while_the_paused_run_is_still_ending_uploads() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let hook: Hook = Box::new(|engine, id| {
+        engine.pause(id).unwrap();
+        engine.resume(id).unwrap();
+    });
+    let (_, _, engine, id) = upload_with_hook(&server, dir.path(), "/api/videos/upload/initiate", hook).await;
+    wait_for(&engine, &id, UploadState::Done).await;
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn cancel_while_completing_is_kept() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_, events, engine, id) = upload_with_hook(
+        &server,
+        dir.path(),
+        "/api/videos/upload/complete",
+        Box::new(cancel),
+    )
+    .await;
+    let engine = restart(&engine, &server, &dir.path().join("q")).await;
+    assert_eq!(state(&engine, &id), UploadState::Cancelled);
+    assert!(!events.states.lock().unwrap().contains(&UploadState::Done));
+}
+
+/// The server has the whole video by then: there is nothing left to pause.
+#[tokio::test]
+async fn pause_while_completing_or_later_ends_done() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_, events, engine, id) = upload_with_hook(
+        &server,
+        dir.path(),
+        "/api/videos/upload/complete",
+        Box::new(pause),
+    )
+    .await;
+    wait_for(&engine, &id, UploadState::Done).await;
+    engine.pause(&id).unwrap();
+    assert_eq!(state(&engine, &id), UploadState::Done);
+    assert_eq!(events.states.lock().unwrap().last(), Some(&UploadState::Done));
+    engine.shutdown();
+}
