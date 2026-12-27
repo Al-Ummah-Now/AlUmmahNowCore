@@ -7,6 +7,11 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- The notification list reads the server's rows. It expected numbers for the time and a `readAt` field, and failed
+  as soon as there was one notification.
+
 ## [0.4.0-rc.26] - 2026-12-27
 
 ### Fixed

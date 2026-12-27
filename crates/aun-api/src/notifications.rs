@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use aun_common::time::parse_rfc3339_ms;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -232,8 +233,9 @@ struct RawNotificationItem {
     notification_type: String,
     notification_key: String,
     params: serde_json::Value,
-    read_at: Option<i64>,
-    created_at: i64,
+    is_read: bool,
+    /// ISO 8601, as `NotificationItem` in shared-types.
+    created_at: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -320,14 +322,18 @@ impl ApiClient {
         let items = raw
             .items
             .into_iter()
-            .map(|it| NotificationItem {
-                id: it.id,
-                category: it.category,
-                notification_type: it.notification_type,
-                notification_key: it.notification_key,
-                params_json: serde_json::to_string(&it.params).unwrap_or_else(|_| "{}".to_owned()),
-                read_at_ms: it.read_at,
-                created_at_ms: it.created_at,
+            .map(|it| {
+                let created_at_ms = parse_rfc3339_ms(&it.created_at).unwrap_or(0);
+                NotificationItem {
+                    id: it.id,
+                    category: it.category,
+                    notification_type: it.notification_type,
+                    notification_key: it.notification_key,
+                    params_json: serde_json::to_string(&it.params).unwrap_or_else(|_| "{}".to_owned()),
+                    // The server says whether it was read, not when
+                    read_at_ms: it.is_read.then_some(created_at_ms),
+                    created_at_ms,
+                }
             })
             .collect();
         Ok(NotificationPage {
@@ -533,6 +539,46 @@ mod tests {
         assert_eq!(page.items[0].read_at_ms, Some(999));
         assert_eq!(page.badge.unread_count, 1);
         assert_eq!(page.badge.unseen_count, 0);
+    }
+
+    /// The rows exactly as api-videos sends them: `isRead`, and ISO times.
+    #[tokio::test]
+    async fn lists_the_servers_rows() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/notifications"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "success": true,
+                "result": {
+                    "items": [
+                        {
+                            "id": "n1", "category": "uploads", "notificationType": "upload",
+                            "notificationKey": "uploadReady", "params": { "videoTitle": "Tafsir" },
+                            "actionUrl": "/studio/video/v1/edit", "entityId": "v1",
+                            "isRead": false, "createdAt": "2026-12-27T06:30:00.250Z"
+                        },
+                        {
+                            "id": "n2", "category": "account", "notificationType": "system",
+                            "notificationKey": "tierRequestApproved", "params": {},
+                            "actionUrl": null, "entityId": null,
+                            "isRead": true, "createdAt": "2026-12-26T06:30:00.000Z"
+                        }
+                    ],
+                    "nextCursor": null, "unreadCount": 1, "unseenCount": 1, "menuOpen": "seen"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let mut cfg = ApiConfig::new(server.uri());
+        cfg.retry = RetryPolicy::none();
+        let client = ApiClient::new(cfg).unwrap().with_auth(Arc::new(StaticToken));
+
+        let page = client.notifications_list(20, None, false).await.unwrap();
+        assert_eq!(page.items.len(), 2);
+        assert_eq!(page.items[0].created_at_ms, 1_798_353_000_250);
+        assert_eq!(page.items[0].read_at_ms, None);
+        assert!(page.items[1].read_at_ms.is_some());
+        assert_eq!(page.badge.unread_count, 1);
     }
 
     #[tokio::test]

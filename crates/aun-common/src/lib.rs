@@ -10,6 +10,7 @@ pub mod platform;
 pub mod security;
 pub mod short_links;
 pub mod tenant;
+pub mod time;
 
 pub use error::{Error, Result};
 
