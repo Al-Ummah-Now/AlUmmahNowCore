@@ -90,6 +90,7 @@ pub struct ApiConfig {
     /// e.g. `AlUmmahNow-iOS/1.2.0 aun-core/0.1.0`.
     pub user_agent: String,
     pub timeout: Duration,
+    pub connect_timeout: Duration,
     pub retry: RetryPolicy,
     /// Sent as `Accept-Language` (e.g. `ar`, `en`).
     pub locale: Option<String>,
@@ -105,6 +106,7 @@ impl ApiConfig {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             user_agent: format!("aun-core/{}", aun_common::VERSION),
             timeout: Duration::from_secs(30),
+            connect_timeout: Duration::from_secs(15),
             retry: RetryPolicy::default(),
             locale: None,
             client: default_client(),
@@ -362,6 +364,24 @@ impl ApiClient {
             auth: None,
             account_id: None,
             tenant: None,
+        })
+    }
+
+    /// The same client on connections of its own, none of them open yet. A connection that is dead
+    /// but was never closed stays in the pool (an HTTP/2 one takes every request), so waiting for an
+    /// answer on it does not end by trying again: use this after one stood still, or on a new network.
+    /// `timeout` and `connect_timeout` replace the configured ones.
+    pub fn with_new_connections(&self, timeout: Duration, connect_timeout: Duration) -> Result<Self> {
+        let config = ApiConfig {
+            timeout,
+            connect_timeout,
+            ..self.config.as_ref().clone()
+        };
+        let http = crate::tls::http_client(&config)?;
+        Ok(Self {
+            config: Arc::new(config),
+            http,
+            ..self.clone()
         })
     }
 

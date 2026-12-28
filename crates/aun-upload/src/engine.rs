@@ -5,6 +5,11 @@
 //! concurrent); TUS create + complete share a looser bucket; HEAD/PATCH are unlimited. So the
 //! engine initiates a session only right before uploading it, persists the session immediately
 //! and never re-initiates to retry: retries resume the same session with HEAD + PATCH.
+//!
+//! Slow and broken lines: a piece takes about [`UploadConfig::piece_time`] to send, whatever the
+//! speed, so a break costs little. Trouble with the line or the server never ends an upload: it waits,
+//! longer each time up to [`UploadConfig::max_wait`], and goes on from the offset the server names.
+//! On a slow line one upload runs at a time.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -18,33 +23,42 @@ use aun_common::platform::{AlwaysOnline, Clock, Connectivity, SystemClock};
 use aun_common::{Error, Result};
 use tokio_util::sync::CancellationToken;
 
+use crate::line::{Line, MAX_PIECE, MIN_PIECE, TimeLeft};
 use crate::source::{PIECE, UploadSource, UploadSourceOpener, read_piece, sha256_source};
 use crate::store::{
-    ManifestStore, UploadManifest, UploadRequest, UploadSourceKind, UploadState, file_identity, sha256_file,
+    ManifestStore, SOURCE_CHANGED, UploadManifest, UploadRequest, UploadSourceKind, UploadState, WaitingFor,
+    file_identity, sha256_file,
 };
 use crate::throttle::Throttle;
 use crate::tus::{TusClient, TusTarget};
 
 /// Prod allows 5 concurrent upload sessions per user.
 pub const MAX_PARALLEL: usize = 5;
-const MIN_CHUNK: u64 = 256 * 1024;
-const MAX_CHUNK: u64 = 64 * 1024 * 1024;
 /// Waits before each new upload while the host keeps losing uploads it accepted no byte of, in
 /// halves of `retry_base` (0, 1, 3 and 8 s by default). Its length is the number of recoveries.
 const LOST_UPLOAD_WAITS: [u32; 4] = [0, 1, 3, 8];
-/// How often a wait checks that the network still allows uploading.
+/// Waits after the first breaks in a row, in halves of `retry_base` (0, 1 and 4 s by default). The
+/// upload keeps its place and its state meanwhile: most breaks are over at once. After them it waits
+/// as `Waiting` and lets go of its place.
+const QUICK_WAITS: [u32; 3] = [0, 1, 4];
+/// How often a wait looks at the network, and a piece under way at whether anything moved.
 const NETWORK_CHECK: Duration = Duration::from_millis(100);
+/// How often the queue is looked at when nothing wakes it.
+const SCHEDULE_CHECK: Duration = Duration::from_millis(500);
+/// No limit on a whole piece: `stall_after` ends one that stands still.
+const PIECE_TIMEOUT: Duration = Duration::from_secs(24 * 3600);
 
 #[derive(Debug, Clone)]
 pub struct UploadConfig {
     /// Uploads running at once (1..=5).
     pub max_parallel: usize,
-    /// Overrides the server's recommended chunk size.
+    /// Overrides the server's recommended chunk size, which is the biggest piece sent at once.
     pub chunk_size: Option<u64>,
     pub bandwidth_bytes_per_sec: Option<u64>,
     /// Hold uploads while the network is metered.
     pub wifi_only: bool,
-    /// Failed attempts before an upload is marked `Failed` (rate limiting doesn't count).
+    /// Refusals in a row that waiting does not explain (a 404 or 409 that stays) before an upload is
+    /// marked `Failed`. Trouble with the line, a busy server and rate limiting never count.
     pub max_attempts: u32,
     /// Hash files before upload (duplicate detection, integrity).
     pub compute_checksum: bool,
@@ -52,6 +66,20 @@ pub struct UploadConfig {
     pub tus_endpoint: Option<String>,
     /// Base retry backoff.
     pub retry_base: Duration,
+    /// The longest wait between two tries.
+    pub max_wait: Duration,
+    /// How long sending one piece should take: about what a break costs.
+    pub piece_time: Duration,
+    /// A connection on which nothing moved for this long is given up and replaced. A small piece on a
+    /// very slow line gets more.
+    pub stall_after: Duration,
+    /// Limit for the small requests around the pieces.
+    pub request_timeout: Duration,
+    /// Below this many bytes per second the line counts as slow: one upload runs at a time.
+    pub slow_below: u64,
+    /// The person is told that the line is slow after this much slow sending, and no more after as
+    /// much on a good line ([`UploadProgress::slow`]).
+    pub tell_slow_after: Duration,
 }
 
 impl Default for UploadConfig {
@@ -65,19 +93,57 @@ impl Default for UploadConfig {
             compute_checksum: true,
             tus_endpoint: None,
             retry_base: Duration::from_secs(2),
+            max_wait: Duration::from_secs(300),
+            piece_time: Duration::from_secs(25),
+            stall_after: Duration::from_secs(45),
+            request_timeout: Duration::from_secs(60),
+            slow_below: 250_000, // 2 Mbit/s
+            tell_slow_after: Duration::from_secs(60),
         }
     }
 }
 
+/// How an upload is getting on, next to its manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UploadProgress {
+    /// The internet has been slow for about a minute of sending; stays until it was good for as long.
+    pub slow: bool,
+    /// Steady enough to show; `None` while it cannot be told.
+    pub time_left: Option<Duration>,
+}
+
 /// Upload events for the UI (called from worker threads).
 pub trait UploadListener: Send + Sync {
+    /// `sent` bytes are with the server. Bytes on their way do not count.
     fn on_progress(&self, id: &str, sent: u64, total: u64);
+    /// Also called again with the same state when its details change (the line became slow, or what
+    /// it waits for).
     fn on_state(&self, id: &str, state: UploadState, error: Option<&Error>);
 }
 
-struct Inner {
+/// The connections in use. Replaced as a whole when one broke or stood still.
+#[derive(Clone)]
+struct Link {
     api: ApiClient,
     tus: TusClient,
+}
+
+impl Link {
+    fn new(api: &ApiClient, cfg: &UploadConfig) -> Result<Self> {
+        let api = api.with_new_connections(cfg.request_timeout, cfg.request_timeout / 2)?;
+        let tus = TusClient::new(api.http().clone());
+        Ok(Self { api, tus })
+    }
+}
+
+struct Inner {
+    link: Mutex<Link>,
+    line: Mutex<Line>,
+    left: Mutex<HashMap<String, TimeLeft>>,
+    /// Cancelled and replaced when the device moves to another network.
+    network: Mutex<CancellationToken>,
+    /// The network allowed uploading when it was last looked at.
+    could_run: AtomicBool,
     store: ManifestStore,
     /// Held while the engine is open, so a second process cannot resume this account's uploads
     /// at the same time. Released when the engine is dropped, or after `shutdown()` once the last
@@ -179,18 +245,27 @@ impl UploadEngine {
                     | UploadState::Uploading
                     | UploadState::Completing
                     | UploadState::Waiting
+                    | UploadState::Queued
             ) {
                 m.state = UploadState::Queued;
+                // The app was opened: a wait for the network or the person is over
+                if m.waiting_for != Some(WaitingFor::Server) {
+                    m.end_wait();
+                }
                 store.save(&m)?;
             }
             uploads.insert(m.id.clone(), m);
         }
-        let tus = TusClient::new(api.http().clone());
+        let link = Link::new(&api, &cfg)?;
+        let line = Line::new(cfg.piece_time, cfg.slow_below, cfg.tell_slow_after);
         let throttle = Arc::new(Throttle::new(cfg.bandwidth_bytes_per_sec));
         Ok(Self {
             inner: Arc::new(Inner {
-                api,
-                tus,
+                link: Mutex::new(link),
+                line: Mutex::new(line),
+                left: Mutex::default(),
+                network: Mutex::default(),
+                could_run: AtomicBool::new(true),
                 store,
                 store_lock: Mutex::new(Some(store_lock)),
                 account_id,
@@ -304,6 +379,11 @@ impl UploadEngine {
             bytes_accepted: false,
             chunk_size: 0,
             attempts: 0,
+            refusals: 0,
+            create_sent: false,
+            last_piece_sent: false,
+            waiting_for: None,
+            last_byte_at_ms: 0,
             last_error: None,
             last_error_kind: None,
             last_error_code: None,
@@ -355,7 +435,7 @@ impl UploadEngine {
         self.inner.update(id, |m| {
             if m.state == UploadState::Paused {
                 m.state = UploadState::Queued;
-                m.not_before_ms = 0;
+                m.end_wait();
             }
         })?;
         self.inner.wake.notify_one();
@@ -367,11 +447,47 @@ impl UploadEngine {
         self.inner.update(id, |m| {
             if m.state == UploadState::Failed {
                 m.state = UploadState::Queued;
-                m.attempts = 0;
-                m.not_before_ms = 0;
+                m.refusals = 0;
+                m.end_wait();
                 m.clear_error();
             }
         })?;
+        self.inner.wake.notify_one();
+        Ok(())
+    }
+
+    /// The person chose the file again after it was gone or changed. The same video goes on from the
+    /// place the server has; anything else is refused with the code `source_changed`.
+    pub async fn choose_file(&self, id: &str, file_path: &str) -> Result<()> {
+        let m = self.inner.snapshot(id)?;
+        if !matches!(m.state, UploadState::Failed | UploadState::Paused) {
+            return Err(Error::invalid_input("the upload does not wait for a file".into()));
+        }
+        let path = std::path::PathBuf::from(file_path);
+        let mtime = blocking(move || {
+            let (size, mtime) = file_identity(&path)?;
+            // Hashed before the first byte goes out: without a hash the server has nothing yet
+            let same = size == m.file_size
+                && match &m.sha256 {
+                    Some(hash) => sha256_file(&path)? == *hash,
+                    None => true,
+                };
+            same.then_some(mtime).ok_or_else(OpenSource::changed)
+        })
+        .await?;
+        self.inner.update(id, |m| {
+            if !matches!(m.state, UploadState::Failed | UploadState::Paused) {
+                return;
+            }
+            m.source = UploadSourceKind::Path;
+            m.request.file_path = file_path.to_owned();
+            m.file_mtime_ms = mtime;
+            m.state = UploadState::Queued;
+            m.refusals = 0;
+            m.end_wait();
+            m.clear_error();
+        })?;
+        self.inner.emit_state(id, UploadState::Queued, None);
         self.inner.wake.notify_one();
         Ok(())
     }
@@ -386,8 +502,9 @@ impl UploadEngine {
             return Err(Error::invalid_input("the upload already finished".into()));
         }
         if let (Some(target), Some(url)) = (&m.target, &m.upload_url) {
-            let bearer = self.inner.api.bearer().await;
-            if let Err(e) = self.inner.tus.terminate(target, bearer.as_deref(), url).await {
+            let link = self.inner.link()?;
+            let bearer = link.api.bearer().await;
+            if let Err(e) = link.tus.terminate(target, bearer.as_deref(), url).await {
                 tracing::debug!(error = %e, "TUS terminate failed (ignored)");
             }
         }
@@ -427,9 +544,38 @@ impl UploadEngine {
         self.inner.wake.notify_one();
     }
 
-    /// Call when connectivity changes or the app returns to the foreground.
+    /// Whether the line is slow and how long `id` still takes.
+    pub fn progress(&self, id: &str) -> UploadProgress {
+        UploadProgress {
+            slow: self.inner.line.lock().is_ok_and(|l| l.tells_slow()),
+            time_left: self
+                .inner
+                .left
+                .lock()
+                .ok()
+                .and_then(|l| l.get(id)?.left(tokio::time::Instant::now())),
+        }
+    }
+
+    /// Call when the network is back, the person signed in or the app returns to the foreground:
+    /// uploads that wait for one of these try again now.
     pub fn poke(&self) {
+        self.inner.end_waits();
         self.inner.wake.notify_one();
+    }
+
+    /// Call when the device moved to another network (Wi-Fi to mobile data, another Wi-Fi). Requests
+    /// on the old network's connections are given up and go on over the new one at once, instead of
+    /// waiting until the old connections turn out to be dead.
+    pub fn network_changed(&self) {
+        if let Ok(mut line) = self.inner.line.lock() {
+            line.forget();
+        }
+        self.inner.renew_link();
+        if let Ok(mut network) = self.inner.network.lock() {
+            std::mem::take(&mut *network).cancel();
+        }
+        self.poke();
     }
 
     /// Starts the scheduler on the current tokio runtime (idempotent).
@@ -466,12 +612,67 @@ impl From<Error> for TransferError {
     }
 }
 
+/// How sending a piece ended.
+enum Piece {
+    /// The offset the server answered.
+    Accepted(u64),
+    Stopped(Outcome),
+}
+
 enum Outcome {
     Done,
     /// Stopped by pause/cancel/shutdown: state already set.
     Interrupted,
     /// Can't run now (offline / metered with Wi-Fi only).
     Waiting,
+    /// The line is slow and another upload goes first.
+    Turn,
+}
+
+/// What an error means for the upload.
+enum Verdict {
+    /// It goes on by itself, after this long or the next growing wait.
+    Wait(WaitingFor, Option<Duration>),
+    /// Nothing explains it: tried a few more times.
+    Refused,
+    /// The server refuses it for a reason, or the file is gone.
+    Stop,
+}
+
+/// Trouble of the line or the server that passes. 423 is the server's "ask again" to a HEAD.
+fn passes(error: &Error) -> bool {
+    error.is_retryable() || matches!(error, Error::Http { status: 423, .. })
+}
+
+/// `full` or a little less, so that devices do not all come back at the same moment.
+fn spread(full: Duration) -> Duration {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    full.mul_f64(0.85 + 0.15 * f64::from(nanos % 1000) / 1000.0)
+}
+
+/// What the body of a piece last did, for telling a connection that stands still.
+struct Moved {
+    at: Mutex<tokio::time::Instant>,
+    /// We are reading the file or keeping to the person's limit: the line is not to blame.
+    ours: AtomicBool,
+}
+
+impl Moved {
+    fn now(&self, ours: bool) {
+        self.ours.store(ours, Ordering::SeqCst);
+        if let Ok(mut at) = self.at.lock() {
+            *at = tokio::time::Instant::now();
+        }
+    }
+
+    fn still_for(&self) -> Duration {
+        if self.ours.load(Ordering::SeqCst) {
+            return Duration::ZERO;
+        }
+        self.at.lock().map(|at| at.elapsed()).unwrap_or_default()
+    }
 }
 
 impl Inner {
@@ -550,17 +751,122 @@ impl Inner {
 
     /// Moves a run on to `state`. False when it has to stop instead (see `advance`).
     fn set_state(&self, id: &str, cancel: &CancellationToken, state: UploadState) -> Result<bool> {
-        let advanced = self.advance(id, cancel, |m| m.state = state)?.is_some();
+        let advanced = self
+            .advance(id, cancel, |m| {
+                m.state = state;
+                m.waiting_for = None;
+            })?
+            .is_some();
         if advanced {
             self.emit_state(id, state, None);
         }
         Ok(advanced)
     }
 
+    /// `set_state` for the steps before the first answer of the server: an upload that waited goes
+    /// on showing that until it really goes on.
+    fn enter(&self, id: &str, cancel: &CancellationToken, state: UploadState) -> Result<bool> {
+        if self.snapshot(id)?.waiting_for.is_some() {
+            return Ok(self.advance(id, cancel, |_| {})?.is_some());
+        }
+        self.set_state(id, cancel, state)
+    }
+
     fn can_run_now(&self) -> bool {
+        self.held_by().is_none()
+    }
+
+    /// What of the network keeps uploads from running now.
+    fn held_by(&self) -> Option<WaitingFor> {
         let net = self.connectivity.current();
         let wifi_only = self.cfg.lock().map(|c| c.wifi_only).unwrap_or(false);
-        net.online && !(wifi_only && net.metered)
+        if !net.online {
+            Some(WaitingFor::Internet)
+        } else {
+            (wifi_only && net.metered).then_some(WaitingFor::Wifi)
+        }
+    }
+
+    fn cfg(&self) -> UploadConfig {
+        self.cfg.lock().map(|c| c.clone()).unwrap_or_default()
+    }
+
+    fn link(&self) -> Result<Link> {
+        Ok(lock(&self.link)?.clone())
+    }
+
+    /// New requests open new connections.
+    fn renew_link(&self) {
+        let Ok(mut link) = self.link.lock() else { return };
+        match Link::new(&link.api, &self.cfg()) {
+            Ok(new) => *link = new,
+            Err(e) => tracing::warn!(error = %e, "no new HTTP client; keeping the old one"),
+        }
+    }
+
+    fn slow(&self) -> Option<bool> {
+        self.line.lock().ok().and_then(|l| l.slow())
+    }
+
+    /// The network is back or the person acted: waits for them are over.
+    fn end_waits(&self) {
+        let Ok(mut uploads) = self.uploads.lock() else {
+            return;
+        };
+        for m in uploads.values_mut() {
+            let waits = matches!(m.state, UploadState::Queued | UploadState::Waiting);
+            if waits && m.not_before_ms > 0 && m.waiting_for != Some(WaitingFor::Server) {
+                m.attempts = 0;
+                m.not_before_ms = 0;
+                if let Err(e) = self.store.save(m) {
+                    tracing::warn!(error = %e, "wait not saved");
+                }
+            }
+        }
+    }
+
+    /// The server has `offset` bytes. Anything new sets the waits back.
+    fn accept(&self, id: &str, offset: u64) -> Result<()> {
+        let result = self.update(id, |m| {
+            if offset > m.offset {
+                m.last_byte_at_ms = self.clock.now_ms();
+                m.attempts = 0;
+                m.refusals = 0;
+                m.clear_error();
+            }
+            m.offset = offset;
+        });
+        let m = match result {
+            // A full disk does not stop an upload: the server knows the offset
+            Err(Error::Storage(e)) => {
+                tracing::warn!(error = %e, "offset not saved");
+                self.snapshot(id)?
+            }
+            other => other?,
+        };
+        let settle = self.cfg().piece_time.mul_f64(0.4);
+        if let Ok(mut left) = self.left.lock() {
+            let now = tokio::time::Instant::now();
+            left.entry(id.to_owned())
+                .or_default()
+                .saved(now, m.offset, m.file_size, settle);
+        }
+        self.emit_progress(id, m.offset, m.file_size);
+        Ok(())
+    }
+
+    /// Uploads that are sending, first in the queue first.
+    fn sending(&self) -> Vec<String> {
+        let Ok(uploads) = self.uploads.lock() else {
+            return vec![];
+        };
+        let mut v: Vec<_> = uploads
+            .values()
+            .filter(|m| m.state == UploadState::Uploading)
+            .map(|m| (-i64::from(m.request.priority), m.created_at_ms, m.id.clone()))
+            .collect();
+        v.sort();
+        v.into_iter().map(|(_, _, id)| id).collect()
     }
 
     async fn schedule_loop(self: Arc<Self>) {
@@ -568,27 +874,37 @@ impl Inner {
             if self.shutdown.is_cancelled() {
                 return;
             }
-            if let Err(e) = self.clone().spawn_runnable() {
+            let next = self.clone().spawn_runnable().unwrap_or_else(|e| {
                 tracing::warn!(error = %e, "upload scheduling failed");
-            }
+                SCHEDULE_CHECK
+            });
             tokio::select! {
                 _ = self.shutdown.cancelled() => return,
                 _ = self.wake.notified() => {}
-                _ = tokio::time::sleep(Duration::from_millis(500)) => {}
+                _ = tokio::time::sleep(next) => {}
             }
         }
     }
 
-    fn spawn_runnable(self: Arc<Self>) -> Result<()> {
-        let max = self.cfg.lock().map(|c| c.max_parallel).unwrap_or(1);
+    /// Starts what may run; returns when to look again at the latest.
+    fn spawn_runnable(self: Arc<Self>) -> Result<Duration> {
+        let cfg = self.cfg();
+        // One until the line is known to be good: a slow one is not shared
+        let one = self.slow() != Some(false);
+        let max = if one { 1 } else { cfg.max_parallel };
         let now = self.clock.now_ms();
-        let can_run = self.can_run_now();
+        let held = self.held_by();
+        if !self.could_run.swap(held.is_none(), Ordering::SeqCst) && held.is_none() {
+            self.end_waits(); // the network is back
+        }
+        let mut told = vec![];
         let mut running = lock(&self.running)?;
         // Checked under `running`, which `shutdown()` also takes: nothing starts after shutdown
         // has released the store lock.
         if self.shutdown.is_cancelled() {
-            return Ok(());
+            return Ok(SCHEDULE_CHECK);
         }
+        let mut next = SCHEDULE_CHECK;
         let candidates: Vec<String> = {
             let mut uploads = lock(&self.uploads)?;
             let mut list: Vec<&mut UploadManifest> = uploads.values_mut().collect();
@@ -599,25 +915,45 @@ impl Inner {
                     .then(a.created_at_ms.cmp(&b.created_at_ms))
             });
             let mut out = vec![];
+            let mut line_down = false;
             for m in list {
                 if !matches!(m.state, UploadState::Queued | UploadState::Waiting)
                     || running.contains_key(&m.id)
                 {
                     continue;
                 }
-                if !can_run {
-                    if m.state != UploadState::Waiting {
+                if let Some(why) = held {
+                    if m.state != UploadState::Waiting || m.waiting_for != Some(why) {
                         m.state = UploadState::Waiting;
+                        m.waiting_for = Some(why);
                         self.store.save(m)?;
+                        told.push(m.id.clone());
                     }
                     continue;
                 }
-                if m.not_before_ms <= now {
-                    out.push(m.id.clone());
+                // A wait of ours is never longer than `max_wait`: more means the clock was set back
+                let ours = m.waiting_for != Some(WaitingFor::Server);
+                let skewed = ours && m.not_before_ms > now.saturating_add(cfg.max_wait.as_millis() as i64);
+                if m.not_before_ms <= now || skewed {
+                    if !line_down {
+                        out.push(m.id.clone());
+                    }
+                    continue;
+                }
+                next = next.min(Duration::from_millis((m.not_before_ms - now) as u64));
+                if one
+                    && m.waiting_for == Some(WaitingFor::Internet)
+                    && matches!(m.last_error_kind.as_deref(), Some("network" | "offline"))
+                {
+                    // Its line is the others' line too, and it goes first
+                    line_down = true;
                 }
             }
             out
         };
+        for id in &told {
+            self.emit_state(id, UploadState::Waiting, None);
+        }
         for id in candidates {
             if running.len() >= max {
                 break;
@@ -636,53 +972,91 @@ impl Inner {
                 inner.wake.notify_one();
             });
         }
-        Ok(())
+        Ok(next)
     }
 
     async fn run_one(self: Arc<Self>, id: &str, cancel: CancellationToken) {
         match self.process(id, &cancel).await {
             Ok(Outcome::Done) | Ok(Outcome::Interrupted) => {}
             Ok(Outcome::Waiting) => {
-                let _ = self.set_state(id, &cancel, UploadState::Waiting);
+                let why = self.held_by().unwrap_or(WaitingFor::Internet);
+                let m = self.advance(id, &cancel, |m| {
+                    m.state = UploadState::Waiting;
+                    m.waiting_for = Some(why);
+                });
+                if matches!(m, Ok(Some(_))) {
+                    self.emit_state(id, UploadState::Waiting, None);
+                }
             }
-            Err(e) => self.handle_error(id, &cancel, e),
+            Ok(Outcome::Turn) => {
+                let _ = self.set_state(id, &cancel, UploadState::Queued);
+            }
+            Err(e) => self.handle_error(id, &cancel, e).await,
+        }
+        if self.snapshot(id).is_ok_and(|m| m.state.is_terminal())
+            && let Ok(mut left) = self.left.lock()
+        {
+            left.remove(id);
         }
     }
 
-    fn handle_error(&self, id: &str, cancel: &CancellationToken, e: Error) {
-        let (max_attempts, base) = self
-            .cfg
-            .lock()
-            .map(|c| (c.max_attempts, c.retry_base))
-            .unwrap_or((8, Duration::from_secs(2)));
+    async fn verdict(&self, m: &UploadManifest, error: &Error) -> Verdict {
+        match error {
+            Error::RateLimited { retry_after } => Verdict::Wait(
+                WaitingFor::Server,
+                Some(retry_after.unwrap_or(Duration::from_secs(60))),
+            ),
+            e if Self::resume_refused(e) || Self::reupload_refused(m, e) => Verdict::Stop,
+            e if passes(e) => Verdict::Wait(WaitingFor::Internet, None),
+            Error::Unauthorized { .. } => {
+                let Ok(link) = self.link() else {
+                    return Verdict::Refused;
+                };
+                if link.api.bearer().await.is_some() {
+                    return Verdict::Refused;
+                }
+                // No token: signed out, or only without a line to renew it
+                match link.api.refresh_bearer().await {
+                    Err(e) if passes(&e) => Verdict::Wait(WaitingFor::Internet, None),
+                    Ok(Some(_)) => Verdict::Refused,
+                    _ => Verdict::Wait(WaitingFor::SignIn, None),
+                }
+            }
+            Error::Conflict { .. } => Verdict::Refused,
+            _ => Verdict::Stop,
+        }
+    }
+
+    async fn handle_error(&self, id: &str, cancel: &CancellationToken, e: Error) {
+        let Ok(m) = self.snapshot(id) else { return };
+        let verdict = self.verdict(&m, &e).await;
+        let cfg = self.cfg();
         let now = self.clock.now_ms();
         let result = self.advance(id, cancel, |m| {
             m.last_error = Some(e.to_string());
             m.last_error_kind = Some(e.kind().into());
             m.last_error_code = e.code().map(str::to_owned);
-            match &e {
-                Error::RateLimited { retry_after } => {
-                    let wait = retry_after.unwrap_or(Duration::from_secs(60));
-                    m.state = UploadState::Queued;
-                    m.not_before_ms = now + wait.as_millis() as i64;
+            let (why, wait) = match verdict {
+                Verdict::Wait(why, wait) => (why, wait),
+                Verdict::Refused if m.refusals + 1 < cfg.max_attempts => {
+                    m.refusals += 1;
+                    (WaitingFor::Internet, None)
                 }
-                e if Self::resume_refused(e) || Self::reupload_refused(m, e) => {
+                Verdict::Refused | Verdict::Stop => {
                     m.state = UploadState::Failed;
+                    m.waiting_for = None;
+                    return;
                 }
-                e if e.is_retryable() || matches!(e, Error::Conflict { .. }) => {
-                    m.attempts += 1;
-                    if m.attempts >= max_attempts {
-                        m.state = UploadState::Failed;
-                    } else {
-                        let exp = base
-                            .saturating_mul(1u32 << m.attempts.min(10))
-                            .min(Duration::from_secs(15 * 60));
-                        m.state = UploadState::Queued;
-                        m.not_before_ms = now + exp.as_millis() as i64;
-                    }
-                }
-                _ => m.state = UploadState::Failed,
-            }
+            };
+            let wait = wait.unwrap_or_else(|| {
+                m.attempts = m.attempts.saturating_add(1);
+                // Half as long again each time: a line that comes back unannounced is found soon
+                let grown = cfg.retry_base.as_secs_f64() * 1.5_f64.powi(m.attempts.min(40) as i32);
+                spread(Duration::from_secs_f64(grown.min(cfg.max_wait.as_secs_f64())))
+            });
+            m.state = UploadState::Waiting;
+            m.waiting_for = Some(why);
+            m.not_before_ms = now + wait.as_millis() as i64;
         });
         if let Ok(Some(m)) = result {
             self.emit_state(id, m.state, Some(&e));
@@ -727,7 +1101,7 @@ impl Inner {
         // 1. Checksum
         let compute = self.cfg.lock().map(|c| c.compute_checksum).unwrap_or(true);
         if compute && m.sha256.is_none() {
-            if !self.set_state(id, cancel, UploadState::Hashing)? {
+            if !self.enter(id, cancel, UploadState::Hashing)? {
                 return Ok(Outcome::Interrupted);
             }
             let source = source.clone();
@@ -742,7 +1116,7 @@ impl Inner {
         // 2. Upload session (never re-initiated once stored)
         let m = self.snapshot(id)?;
         if m.video_id.is_none() {
-            if !self.set_state(id, cancel, UploadState::Initiating)? {
+            if !self.enter(id, cancel, UploadState::Initiating)? {
                 return Ok(Outcome::Interrupted);
             }
             let fingerprint = {
@@ -777,16 +1151,13 @@ impl Inner {
             self.initiate(id, fingerprint).await?;
         } else if m.target.is_none() {
             // A re-upload into an existing video: its first session comes from upload/resume
-            if !self.set_state(id, cancel, UploadState::Initiating)? {
+            if !self.enter(id, cancel, UploadState::Initiating)? {
                 return Ok(Outcome::Interrupted);
             }
             self.reauthorise(id).await?;
         }
 
         // 3. TUS transfer
-        if !self.set_state(id, cancel, UploadState::Uploading)? {
-            return Ok(Outcome::Interrupted);
-        }
         match self.transfer(id, &source, cancel).await? {
             Outcome::Done => {}
             other => return Ok(other),
@@ -803,7 +1174,8 @@ impl Inner {
         }
         let m = self.snapshot(id)?;
         let video_id = m.video_id.clone().unwrap_or_default();
-        self.api
+        self.link()?
+            .api
             .post_upload_complete_endpoint(
                 &aun_api::PostUploadCompleteEndpointParams {
                     header_channel_id: m.request.channel_id.clone(),
@@ -820,6 +1192,7 @@ impl Inner {
         let m = self.update(id, |m| {
             if !m.state.is_terminal() {
                 m.state = UploadState::Done;
+                m.waiting_for = None;
                 m.clear_error();
             }
         })?;
@@ -854,6 +1227,7 @@ impl Inner {
             ..Default::default()
         };
         let resp = self
+            .link()?
             .api
             .post_upload_initiate_endpoint(
                 &aun_api::PostUploadInitiateEndpointParams {
@@ -878,7 +1252,11 @@ impl Inner {
             m.target = Some(TusTarget::Proxy { endpoint });
             m.chunk_size = chunk;
             m.upload_url = None;
+            m.create_sent = false;
             m.offset = 0;
+            // The server answered: whatever it waited for is there
+            m.attempts = 0;
+            m.refusals = 0;
         })?;
         Ok(())
     }
@@ -914,13 +1292,19 @@ impl Inner {
             .lock()
             .ok()
             .and_then(|c| c.tus_endpoint.clone())
-            .unwrap_or_else(|| format!("{}/api/videos/tus", self.api.config().base_url))
+            .unwrap_or_else(|| {
+                let base = self
+                    .link()
+                    .map(|l| l.api.config().base_url.clone())
+                    .unwrap_or_default();
+                format!("{base}/api/videos/tus")
+            })
     }
 
     fn chunk_size(&self, server: u64) -> u64 {
         let over = self.cfg.lock().ok().and_then(|c| c.chunk_size);
         over.unwrap_or(if server > 0 { server } else { 5 * 1024 * 1024 })
-            .clamp(MIN_CHUNK, MAX_CHUNK)
+            .clamp(MIN_PIECE, MAX_PIECE)
     }
 
     /// The proxy answered 404/410 (its session or upload is gone): ask `upload/resume` for a new
@@ -934,6 +1318,7 @@ impl Inner {
             .clone()
             .ok_or_else(|| Error::Internal("no video id".into()))?;
         let r = self
+            .link()?
             .api
             .get_upload_resume_endpoint(&aun_api::GetUploadResumeEndpointParams {
                 video_id,
@@ -964,8 +1349,11 @@ impl Inner {
         self.update(id, |m| {
             m.target = Some(TusTarget::Proxy { endpoint });
             m.tus_session_id = Some(r.tus_session_id);
+            m.create_sent = false;
+            if upload_url.is_none() {
+                m.offset = 0;
+            } // else HEAD says; until then the number shown stays
             m.upload_url = upload_url;
-            m.offset = 0;
             m.chunk_size = chunk;
         })?;
         Ok(())
@@ -993,15 +1381,26 @@ impl Inner {
         let mut lost_empty = 0;
         let mut reauthorised = false;
         let mut refreshed = false;
+        let m = self.snapshot(id)?;
+        // After a long wait one try is enough; the quick ones are for an upload that was moving
+        let mut breaks = if m.attempts > 0 { QUICK_WAITS.len() } else { 0 };
+        let mut furthest = m.offset;
         loop {
-            match self.transfer_once(id, source, cancel).await {
+            let result = self.transfer_once(id, source, cancel).await;
+            let m = self.snapshot(id)?;
+            // Further than ever: whatever went wrong before is over
+            let moved = m.offset > furthest;
+            if moved {
+                furthest = m.offset;
+                (reauthorised, refreshed, breaks) = (false, false, 0);
+            }
+            match result {
                 // 404/410: the proxy session (or direct authorisation) or the upload is gone. Once
-                // per run after the server accepted bytes; a few times, with growing waits, before
+                // after the server accepted bytes; a few times, with growing waits, before
                 // that: the video host can answer 201 to a create and then not know the upload.
                 Err(TransferError::Tus(
                     error @ (Error::NotFound { .. } | Error::Http { status: 410, .. }),
                 )) => {
-                    let m = self.snapshot(id)?;
                     let wait = if m.bytes_accepted {
                         if std::mem::replace(&mut reauthorised, true) {
                             return Err(error);
@@ -1016,7 +1415,13 @@ impl Inner {
                     };
                     let gone = m.upload_url;
                     // Before the wait: a deleted, finished or foreign video is refused here at once
-                    self.reauthorise(id).await?;
+                    match self.reauthorise(id).await {
+                        // The answer to our last piece got lost, and the server closed the upload
+                        Err(e) if m.last_piece_sent && e.code() == Some("completed") => {
+                            return Ok(Outcome::Done);
+                        }
+                        other => other?,
+                    }
                     // The server still names the upload that just answered 404/410 (its bytes were
                     // lost, e.g. a video flagged needs_reupload): start a new one with the new session
                     if gone.is_some() && self.snapshot(id)?.upload_url == gone {
@@ -1026,15 +1431,35 @@ impl Inner {
                         return Ok(stopped);
                     }
                 }
-                Err(TransferError::Tus(Error::Unauthorized { .. } | Error::Forbidden { .. }))
+                Err(TransferError::Tus(error @ (Error::Unauthorized { .. } | Error::Forbidden { .. })))
                     if !refreshed =>
                 {
                     refreshed = true;
-                    let direct = matches!(self.snapshot(id)?.target, Some(TusTarget::Direct { .. }));
+                    let direct = matches!(m.target, Some(TusTarget::Direct { .. }));
                     if direct {
                         self.reauthorise(id).await?; // signature expired
-                    } else {
-                        self.api.refresh_bearer().await?;
+                    } else if self.link()?.api.refresh_bearer().await?.is_none() {
+                        return Err(error);
+                    }
+                }
+                // The line broke or stood still, or the server is busy: ask where it is and go on
+                Err(TransferError::Tus(error))
+                    if (passes(&error) && !matches!(error, Error::RateLimited { .. }))
+                        || matches!(error, Error::Conflict { .. }) =>
+                {
+                    tracing::debug!(error = %error, offset = m.offset, "piece not accepted");
+                    if matches!(error, Error::Network(_)) {
+                        if let Ok(mut line) = self.line.lock() {
+                            line.broke(moved);
+                        }
+                        self.renew_link();
+                    }
+                    let Some(wait) = QUICK_WAITS.get(breaks) else {
+                        return Err(error);
+                    };
+                    breaks += 1;
+                    if let Some(stopped) = self.wait_to_recover(id, *wait, cancel).await {
+                        return Ok(stopped);
                     }
                 }
                 Ok(outcome) => return Ok(outcome),
@@ -1077,40 +1502,65 @@ impl Inner {
         cancel: &CancellationToken,
     ) -> std::result::Result<Outcome, TransferError> {
         let m = self.snapshot(id)?;
+        if m.upload_url.is_none() && m.create_sent {
+            // Whether the server made the upload was never heard: it is asked, not told again
+            self.reauthorise(id).await.map_err(TransferError::Tus)?;
+        }
+        let m = self.snapshot(id)?;
         let target = m
             .target
             .clone()
             .ok_or_else(|| Error::Internal("no TUS target".into()))?;
-        let bearer = self.api.bearer().await;
+        let link = self.link()?;
+        let bearer = link.api.bearer().await;
         let size = m.file_size;
 
         let upload_url = match &m.upload_url {
             Some(u) => {
                 // Resync with the server: it is the source of truth for the offset.
-                let off = self
+                let offset = link
                     .tus
                     .offset(&target, bearer.as_deref(), u)
                     .await
                     .map_err(TransferError::Tus)?;
-                self.update(id, |m| m.offset = off.min(size))?;
+                self.accept(id, offset.min(size))?;
                 u.clone()
             }
             None => {
-                let url = self
+                // Stopped meanwhile: no upload is created for it
+                if self.advance(id, cancel, |m| m.create_sent = true)?.is_none() {
+                    return Ok(Outcome::Interrupted);
+                }
+                let created = link
                     .tus
                     .create(&target, bearer.as_deref(), size, &Self::metadata(&m))
-                    .await
-                    .map_err(TransferError::Tus)?;
+                    .await;
+                let url = match created {
+                    Err(e) => {
+                        if !passes(&e) {
+                            self.update(id, |m| m.create_sent = false)?; // refused: there is none
+                        }
+                        return Err(TransferError::Tus(e));
+                    }
+                    Ok(url) => url,
+                };
                 self.update(id, |m| {
                     m.upload_url = Some(url.clone());
+                    m.create_sent = false;
                     m.offset = 0;
                 })?;
+                self.accept(id, 0)?;
                 url
             }
         };
+        let m = self.snapshot(id)?;
+        if (m.state != UploadState::Uploading || m.waiting_for.is_some())
+            && !self.set_state(id, cancel, UploadState::Uploading)?
+        {
+            return Ok(Outcome::Interrupted);
+        }
 
-        let mut offset = self.snapshot(id)?.offset;
-        self.emit_progress(id, offset, size);
+        let mut offset = m.offset;
         while offset < size {
             if self.interrupted(id, cancel) {
                 return Ok(Outcome::Interrupted);
@@ -1118,80 +1568,169 @@ impl Inner {
             if !self.can_run_now() {
                 return Ok(Outcome::Waiting);
             }
+            let sending = self.sending();
+            if self.slow() == Some(true) && sending.first().is_some_and(|first| first != id) {
+                return Ok(Outcome::Turn);
+            }
             source.validate_stream().await?;
-            let chunk = self.snapshot(id)?.chunk_size.max(MIN_CHUNK);
-            let len = chunk.min(size - offset);
-            let read_error = Arc::new(Mutex::new(None));
-            let body = self.chunk_body(
-                &m,
-                source.clone(),
-                offset..offset + len,
-                cancel.clone(),
-                read_error.clone(),
-            );
-            let bearer = self.api.bearer().await;
-            let result = self
-                .tus
-                .patch(&target, bearer.as_deref(), &upload_url, offset, body, len)
-                .await;
-            if let Some(error) = lock(&read_error)?.take() {
-                return Err(TransferError::Local(error));
+            let most = self.snapshot(id)?.chunk_size.max(MIN_PIECE);
+            let len = lock(&self.line)?.piece(most).min(size - offset);
+            let m = if offset + len == size && !m.last_piece_sent {
+                self.update(id, |m| m.last_piece_sent = true)?
+            } else {
+                m.clone()
+            };
+            let began = tokio::time::Instant::now();
+            let sent = self
+                .send_piece(&m, &target, &upload_url, source, offset..offset + len, cancel)
+                .await?;
+            let now = match sent {
+                Piece::Accepted(now) => now.min(size),
+                Piece::Stopped(outcome) => return Ok(outcome),
+            };
+            let (told, known) = {
+                let mut line = lock(&self.line)?;
+                let before = (line.tells_slow(), line.slow());
+                line.accepted(len, began.elapsed(), sending.len(), self.throttle.rate());
+                (line.tells_slow() != before.0, line.slow() != before.1)
+            };
+            if told {
+                for id in self.sending() {
+                    self.emit_state(&id, UploadState::Uploading, None);
+                }
             }
-            match result {
-                Ok(new_offset) => {
-                    offset = new_offset.min(size);
-                    self.update(id, |m| m.offset = offset)?;
-                    self.emit_progress(id, offset, size);
-                }
-                Err(Error::Conflict { .. }) => {
-                    offset = self
-                        .tus
-                        .offset(&target, bearer.as_deref(), &upload_url)
-                        .await
-                        .map_err(TransferError::Tus)?
-                        .min(size);
-                    self.update(id, |m| m.offset = offset)?;
-                }
-                Err(e) if cancel.is_cancelled() => {
-                    tracing::debug!(error = %e, "PATCH interrupted");
-                    return Ok(Outcome::Interrupted);
-                }
-                Err(e) => return Err(TransferError::Tus(e)),
+            if known {
+                self.wake.notify_one(); // others may start now
             }
+            if now <= offset {
+                return Err(TransferError::Tus(Error::conflict(
+                    "TUS upload did not move on".into(),
+                )));
+            }
+            offset = now;
+            self.accept(id, offset)?;
             source.validate_stream().await?;
         }
         Ok(Outcome::Done)
     }
 
-    /// Streams bounded pieces through the bandwidth cap and reports progress.
+    /// Sends one piece. Ends early when the upload is stopped, the network goes or changes, or the
+    /// connection stands still.
+    async fn send_piece(
+        &self,
+        m: &UploadManifest,
+        target: &TusTarget,
+        upload_url: &str,
+        source: &OpenSource,
+        range: std::ops::Range<u64>,
+        cancel: &CancellationToken,
+    ) -> std::result::Result<Piece, TransferError> {
+        let link = self.link()?;
+        let cfg = self.cfg();
+        let network = lock(&self.network)?.clone();
+        let len = range.end - range.start;
+        let offset = range.start;
+        let read_error = Arc::new(Mutex::new(None));
+        let moved = Arc::new(Moved {
+            at: Mutex::new(tokio::time::Instant::now()),
+            ours: AtomicBool::new(false),
+        });
+        let body = self.chunk_body(
+            source.clone(),
+            range,
+            cancel.clone(),
+            read_error.clone(),
+            moved.clone(),
+        );
+        // Twice as long after each wait: a line can be slower than anything we expect
+        let silence = lock(&self.line)?.silence(len).max(cfg.stall_after);
+        let patience = (silence * (1 << m.attempts.min(3))).max(NETWORK_CHECK);
+        let bearer = link.api.bearer().await;
+        let mut request = std::pin::pin!(link.tus.patch(
+            target,
+            bearer.as_deref(),
+            upload_url,
+            offset,
+            body,
+            len,
+            PIECE_TIMEOUT
+        ));
+        let mut offline_since: Option<tokio::time::Instant> = None;
+        let mut asked = tokio::time::Instant::now();
+        let result = loop {
+            tokio::select! {
+                result = &mut request => break result,
+                () = cancel.cancelled() => return Ok(Piece::Stopped(Outcome::Interrupted)),
+                () = network.cancelled() => break Err(Error::Network("the network changed".into())),
+                () = tokio::time::sleep(NETWORK_CHECK) => {}
+            }
+            if moved.still_for() >= patience {
+                break Err(Error::Network(format!(
+                    "nothing moved for {} s",
+                    patience.as_secs()
+                )));
+            }
+            if asked.elapsed() < SCHEDULE_CHECK {
+                continue; // asking the system costs battery
+            }
+            asked = tokio::time::Instant::now();
+            match self.held_by() {
+                Some(WaitingFor::Wifi) => return Ok(Piece::Stopped(Outcome::Waiting)),
+                // The system may say so for a moment while it changes networks
+                Some(_) => {
+                    let since = *offline_since.get_or_insert_with(tokio::time::Instant::now);
+                    if since.elapsed() >= cfg.stall_after / 10 {
+                        return Ok(Piece::Stopped(Outcome::Waiting));
+                    }
+                }
+                None => offline_since = None,
+            }
+        };
+        if let Some(error) = lock(&read_error)?.take() {
+            return Err(TransferError::Local(error));
+        }
+        match result {
+            Ok(now) => Ok(Piece::Accepted(now)),
+            Err(e) if cancel.is_cancelled() => {
+                tracing::debug!(error = %e, "PATCH interrupted");
+                Ok(Piece::Stopped(Outcome::Interrupted))
+            }
+            Err(e) => {
+                if m.last_piece_sent && !passes(&e) {
+                    self.update(&m.id, |m| m.last_piece_sent = false)?; // answered: not taken
+                }
+                Err(TransferError::Tus(e))
+            }
+        }
+    }
+
+    /// Streams bounded parts of a piece through the bandwidth cap.
     fn chunk_body(
         &self,
-        manifest: &UploadManifest,
         source: OpenSource,
         range: std::ops::Range<u64>,
         cancel: CancellationToken,
         read_error: Arc<Mutex<Option<Error>>>,
+        moved: Arc<Moved>,
     ) -> reqwest::Body {
-        let id = manifest.id.clone();
-        let total = manifest.file_size;
         let throttle = self.throttle.clone();
-        let listeners = self.listeners.clone();
         let stream = futures_util::stream::try_unfold(range, move |mut range| {
-            let (source, cancel, throttle, listeners, id, read_error) = (
+            let (source, cancel, throttle, read_error, moved) = (
                 source.clone(),
                 cancel.clone(),
                 throttle.clone(),
-                listeners.clone(),
-                id.clone(),
                 read_error.clone(),
+                moved.clone(),
             );
             async move {
                 if range.is_empty() {
+                    moved.now(false);
                     return Ok(None);
                 }
                 if cancel.is_cancelled() {
                     return Err(std::io::Error::other("cancelled"));
                 }
+                moved.now(true);
                 let offset = range.start;
                 let len = (range.end - offset).min(PIECE);
                 let read = blocking(move || source.read(offset, len)).await;
@@ -1206,10 +1745,8 @@ impl Inner {
                     () = throttle.acquire(buf.len() as u64) => {}
                     () = cancel.cancelled() => return Err(std::io::Error::other("cancelled")),
                 }
+                moved.now(false);
                 range.start += buf.len() as u64;
-                for listener in listeners.lock().map(|v| v.clone()).unwrap_or_default() {
-                    listener.on_progress(&id, range.start, total);
-                }
                 Ok(Some((bytes::Bytes::from(buf), range)))
             }
         });
@@ -1257,7 +1794,10 @@ impl OpenSource {
     }
 
     fn changed() -> Error {
-        Error::invalid_input("the upload source changed since it was queued; add it again".into())
+        Error::InvalidInput {
+            code: Some(SOURCE_CHANGED.into()),
+            message: "the upload source changed since it was queued; add it again".into(),
+        }
     }
 
     async fn validate_stream(&self) -> Result<()> {

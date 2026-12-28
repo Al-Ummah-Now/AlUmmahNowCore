@@ -7,6 +7,7 @@
 
 pub mod engine;
 mod fingerprint;
+mod line;
 pub mod source;
 pub mod store;
 pub mod throttle;
@@ -14,11 +15,12 @@ pub mod tus;
 #[cfg(feature = "watch")]
 pub mod watch;
 
-pub use engine::{MAX_PARALLEL, UploadConfig, UploadEngine, UploadListener};
+pub use engine::{MAX_PARALLEL, UploadConfig, UploadEngine, UploadListener, UploadProgress};
 pub use fingerprint::initiate_batch;
 pub use source::{UploadSource, UploadSourceOpener};
 pub use store::{
-    ManifestStore, UploadManifest, UploadRequest, UploadSourceKind, UploadState, file_identity, sha256_file,
+    ManifestStore, SOURCE_CHANGED, SOURCE_MISSING, UploadManifest, UploadRequest, UploadSourceKind,
+    UploadState, WaitingFor, file_identity, sha256_file,
 };
 pub use throttle::Throttle;
 pub use tus::{TUS_VERSION, TusClient, TusTarget, encode_metadata};

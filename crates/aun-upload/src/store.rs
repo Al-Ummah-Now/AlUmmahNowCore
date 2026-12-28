@@ -72,6 +72,20 @@ impl UploadState {
     }
 }
 
+/// Why an upload that goes on by itself does not move now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitingFor {
+    /// No internet, or none that gets through to the server.
+    Internet,
+    /// The person uploads on Wi-Fi only and this network is not.
+    Wifi,
+    /// The person has to sign in again.
+    SignIn,
+    /// The server asked to come back later (`not_before_ms`).
+    Server,
+}
+
 /// Persisted source descriptor. Legacy manifests default to a local path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "source_kind", rename_all = "snake_case")]
@@ -107,8 +121,26 @@ pub struct UploadManifest {
     /// The server accepted bytes of this file at some point, even if that upload was lost since.
     #[serde(default)]
     pub bytes_accepted: bool,
+    /// The biggest piece to send at once (the server's recommendation).
     pub chunk_size: u64,
+    /// Breaks in a row; bytes the server accepts set it back. Decides how long the next wait is.
     pub attempts: u32,
+    /// Answers in a row that no waiting explains (a 404 or 409 that stays). Only these end an upload.
+    #[serde(default)]
+    pub refusals: u32,
+    /// The request that creates the TUS upload went out and its answer has not come: the server may
+    /// have the upload, so it is asked before another is created.
+    #[serde(default)]
+    pub create_sent: bool,
+    /// The last piece went out and its answer has not come: the server may have the whole file.
+    #[serde(default)]
+    pub last_piece_sent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<WaitingFor>,
+    /// When the server last accepted bytes (Unix ms); 0 before the first. It keeps an unfinished
+    /// upload for a time after that.
+    #[serde(default)]
+    pub last_byte_at_ms: i64,
     pub last_error: Option<String>,
     /// Stable snake_case error kind (see `aun_common::Error::kind`).
     #[serde(default)]
@@ -123,6 +155,13 @@ pub struct UploadManifest {
 }
 
 impl UploadManifest {
+    /// Ready to try now, with short waits again.
+    pub(crate) fn end_wait(&mut self) {
+        self.attempts = 0;
+        self.not_before_ms = 0;
+        self.waiting_for = None;
+    }
+
     pub(crate) fn clear_error(&mut self) {
         self.last_error = None;
         self.last_error_kind = None;
@@ -218,9 +257,17 @@ impl ManifestStore {
     }
 }
 
+/// The code of the error for a file that is not there (any more).
+pub const SOURCE_MISSING: &str = "source_missing";
+/// The code of the error for a file that is not the one that was queued.
+pub const SOURCE_CHANGED: &str = "source_changed";
+
 /// (size, mtime ms) of a file.
 pub fn file_identity(path: &Path) -> Result<(u64, i64)> {
-    let md = std::fs::metadata(path).map_err(|e| Error::invalid_input(format!("{}: {e}", path.display())))?;
+    let md = std::fs::metadata(path).map_err(|e| Error::InvalidInput {
+        code: (e.kind() == std::io::ErrorKind::NotFound).then(|| SOURCE_MISSING.into()),
+        message: format!("{}: {e}", path.display()),
+    })?;
     if !md.is_file() {
         return Err(Error::invalid_input(format!("{} is not a file", path.display())));
     }
@@ -296,6 +343,11 @@ mod tests {
             bytes_accepted: false,
             chunk_size: 1 << 20,
             attempts: 0,
+            refusals: 0,
+            create_sent: false,
+            last_piece_sent: false,
+            waiting_for: None,
+            last_byte_at_ms: 0,
             last_error: None,
             last_error_kind: None,
             last_error_code: None,
@@ -373,6 +425,25 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<UploadManifest>(stored).unwrap(),
             restored
+        );
+    }
+
+    #[test]
+    fn loads_a_manifest_of_the_app_versions_before_slow_lines() {
+        // Written by 0.4.0-rc.27 in the middle of an upload
+        let text = r#"{"id":"up-1","account_id":"u1","request":{"file_path":"/x.mp4","title":"t","description":null,
+            "mime_type":"video/mp4","channel_id":"c1","is_public":true,"tags":null,"category":null,
+            "title_localized":{},"description_localized":{},"priority":0},"state":"Uploading",
+            "source":{"source_kind":"path"},"file_size":200000000,"file_mtime_ms":5,"sha256":"ab","video_id":"v1",
+            "tus_session_id":"s1","target":{"Proxy":{"endpoint":"https://api.example.org/api/videos/tus"}},
+            "upload_url":"https://api.example.org/api/videos/tus/s1.v1","offset":67108864,"bytes_accepted":true,
+            "chunk_size":67108864,"attempts":7,"last_error":"network error: timeout","last_error_kind":"network",
+            "last_error_code":null,"created_at_ms":1,"updated_at_ms":2,"not_before_ms":3}"#;
+        let m: UploadManifest = serde_json::from_str(text).unwrap();
+        assert_eq!((m.offset, m.chunk_size, m.attempts), (67_108_864, 67_108_864, 7));
+        assert_eq!(
+            (m.refusals, m.create_sent, m.last_piece_sent, m.waiting_for),
+            (0, false, false, None)
         );
     }
 

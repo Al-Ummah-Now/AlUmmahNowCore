@@ -214,7 +214,8 @@ impl TusClient {
         })
     }
 
-    /// PATCH one chunk at `offset`; returns the new offset.
+    /// PATCH one chunk at `offset`; returns the new offset. `timeout` limits the whole request.
+    #[allow(clippy::too_many_arguments)]
     pub async fn patch(
         &self,
         target: &TusTarget,
@@ -223,6 +224,7 @@ impl TusClient {
         offset: u64,
         body: reqwest::Body,
         len: u64,
+        timeout: std::time::Duration,
     ) -> Result<u64> {
         Self::check_url(target, upload_url)?;
         let mut h = Self::headers(target, bearer)?;
@@ -236,6 +238,8 @@ impl TusClient {
             .http
             .patch(upload_url)
             .headers(h)
+            // Not the client's limit for a whole request: a piece takes as long as the line needs
+            .timeout(timeout)
             .body(body)
             .send()
             .await
