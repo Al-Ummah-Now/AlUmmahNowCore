@@ -27723,7 +27723,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_uploadlistener_on_progress() != 62684) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_uploadlistener_on_state() != 26320) {
+    if (uniffi_aun_core_checksum_method_uploadlistener_on_state() != 9175) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_uploadsource_size() != 28960) {
