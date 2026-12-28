@@ -45,6 +45,31 @@ impl From<aun_upload::UploadState> for UploadState {
     }
 }
 
+/// What an upload in the state `Waiting` waits for. It goes on by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UploadWait {
+    /// No internet, or none that gets through to the server.
+    Internet,
+    /// Wi-Fi only is on and this network is metered.
+    Wifi,
+    /// The person has to sign in again. Call `poke` afterwards (or open the engine again).
+    SignIn,
+    /// The server asked to come back at `retry_at_ms`.
+    Server,
+}
+
+impl From<aun_upload::WaitingFor> for UploadWait {
+    fn from(w: aun_upload::WaitingFor) -> Self {
+        use aun_upload::WaitingFor as W;
+        match w {
+            W::Internet => Self::Internet,
+            W::Wifi => Self::Wifi,
+            W::SignIn => Self::SignIn,
+            W::Server => Self::Server,
+        }
+    }
+}
+
 /// A file to upload and its video metadata.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct UploadRequest {
@@ -144,6 +169,8 @@ pub struct UploadInfo {
     pub file_path: String,
     pub title: String,
     pub state: UploadState,
+    /// Bytes the server has. Bytes on their way do not count, so it does not go back when a
+    /// connection breaks.
     pub sent_bytes: u64,
     pub total_bytes: u64,
     /// Set once the server created the video.
@@ -157,11 +184,37 @@ pub struct UploadInfo {
     pub priority: i32,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// Set while `state` is `Waiting`.
+    #[uniffi(default = None)]
+    pub waiting_for: Option<UploadWait>,
+    /// When the server takes it again (Unix ms), for `UploadWait::Server`.
+    #[uniffi(default = None)]
+    pub retry_at_ms: Option<i64>,
+    /// The internet has been slow for about a minute of sending; stays until it was good for as long.
+    /// Show it as it is: every app then says so at the same moment.
+    #[uniffi(default = false)]
+    pub slow: bool,
+    /// How long it still takes: steady enough to show, `None` while it cannot be told.
+    #[uniffi(default = None)]
+    pub seconds_left: Option<u64>,
+    /// When the server last took bytes (Unix ms); 0 before the first. An unfinished upload is kept
+    /// there for a time after that.
+    #[uniffi(default = 0)]
+    pub last_byte_at_ms: i64,
 }
 
-impl From<aun_upload::UploadManifest> for UploadInfo {
-    fn from(m: aun_upload::UploadManifest) -> Self {
+impl UploadInfo {
+    fn new(m: aun_upload::UploadManifest, progress: aun_upload::UploadProgress) -> Self {
+        let waiting_for = m
+            .waiting_for
+            .filter(|_| m.state == aun_upload::UploadState::Waiting);
+        let sending = m.state == aun_upload::UploadState::Uploading;
         Self {
+            waiting_for: waiting_for.map(Into::into),
+            retry_at_ms: (waiting_for == Some(aun_upload::WaitingFor::Server)).then_some(m.not_before_ms),
+            slow: progress.slow,
+            last_byte_at_ms: m.last_byte_at_ms,
+            seconds_left: progress.time_left.filter(|_| sending).map(|d| d.as_secs()),
             id: m.id,
             file_path: m.request.file_path,
             title: m.request.title,
@@ -183,7 +236,9 @@ impl From<aun_upload::UploadManifest> for UploadInfo {
 /// Upload events (called on a background thread; hop to the UI thread yourself).
 #[uniffi::export(with_foreign)]
 pub trait UploadListener: Send + Sync {
+    /// `sent_bytes` are with the server.
     fn on_progress(&self, id: String, sent_bytes: u64, total_bytes: u64);
+    /// Also called with the same state when `UploadInfo.waiting_for` or `slow` changed.
     fn on_state(&self, id: String, state: UploadState, error: Option<AunError>);
 }
 
@@ -258,6 +313,16 @@ impl std::fmt::Debug for UploadEngine {
 }
 
 impl UploadEngine {
+    fn infos(&self, manifests: Vec<aun_upload::UploadManifest>) -> Vec<UploadInfo> {
+        manifests
+            .into_iter()
+            .map(|m| {
+                let progress = self.inner.progress(&m.id);
+                UploadInfo::new(m, progress)
+            })
+            .collect()
+    }
+
     fn open_at(
         client: Arc<ApiClient>,
         store_dir: String,
@@ -395,21 +460,19 @@ impl UploadEngine {
 
     /// Every upload, highest priority then oldest first.
     pub fn list(&self) -> Result<Vec<UploadInfo>, AunError> {
-        Ok(self.inner.list()?.into_iter().map(Into::into).collect())
+        Ok(self.infos(self.inner.list()?))
     }
 
     pub fn get(&self, id: String) -> Result<Option<UploadInfo>, AunError> {
-        Ok(self.inner.get(&id)?.map(Into::into))
+        Ok(self
+            .inner
+            .get(&id)?
+            .map(|m| UploadInfo::new(m, self.inner.progress(&id))))
     }
 
     /// Uploads with this SHA-256 (duplicate detection).
     pub fn find_by_checksum(&self, sha256: String) -> Result<Vec<UploadInfo>, AunError> {
-        Ok(self
-            .inner
-            .find_by_checksum(&sha256)?
-            .into_iter()
-            .map(Into::into)
-            .collect())
+        Ok(self.infos(self.inner.find_by_checksum(&sha256)?))
     }
 
     pub fn pause(&self, id: String) -> Result<(), AunError> {
@@ -422,6 +485,13 @@ impl UploadEngine {
 
     pub fn retry(&self, id: String) -> Result<(), AunError> {
         Ok(self.inner.retry(&id)?)
+    }
+
+    /// The person chose the file again after `source_missing` or `source_changed`
+    /// (`UploadInfo.last_error_code`). The same video goes on from the place the server has; another
+    /// file throws `InvalidInput` with the code `source_changed`.
+    pub async fn choose_file(&self, id: String, file_path: String) -> Result<(), AunError> {
+        Ok(self.inner.choose_file(&id, &file_path).await?)
     }
 
     /// Stops the upload and discards the partial upload on the server.
@@ -446,9 +516,16 @@ impl UploadEngine {
         self.inner.set_max_parallel(max_parallel as usize);
     }
 
-    /// Call when connectivity changes or the app returns to the foreground.
+    /// Call when the network is back, the person signed in or the app returns to the foreground:
+    /// uploads that wait for one of these try again now.
     pub fn poke(&self) {
         self.inner.poke();
+    }
+
+    /// Call when the device moved to another network (Wi-Fi to mobile data, another Wi-Fi), not for
+    /// every connectivity event: uploads leave the old network's connections and go on at once.
+    pub fn network_changed(&self) {
+        self.inner.network_changed();
     }
 
     /// Stops transfers (they resume next time an engine is created for this store).

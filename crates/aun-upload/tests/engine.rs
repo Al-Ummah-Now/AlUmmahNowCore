@@ -551,7 +551,8 @@ async fn rate_limited_initiate_backs_off_instead_of_hammering() {
     }
     tokio::time::sleep(Duration::from_millis(700)).await; // a scheduler tick passes
     let m = engine.get(&id).unwrap().unwrap();
-    assert_eq!(m.state, UploadState::Queued);
+    assert_eq!(m.state, UploadState::Waiting);
+    assert_eq!(m.waiting_for, Some(aun_upload::WaitingFor::Server));
     assert_eq!(m.attempts, 0, "rate limiting is not a failure");
     let wait = m.not_before_ms - SystemClockNow::now();
     assert!(wait > 100_000, "should wait out Retry-After, waits {wait} ms");

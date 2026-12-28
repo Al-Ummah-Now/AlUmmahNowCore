@@ -72,7 +72,7 @@ fn http_client_with_redirect(
         .user_agent(config.user_agent.clone())
         .default_headers(client_headers(config))
         .timeout(config.timeout)
-        .connect_timeout(std::time::Duration::from_secs(15))
+        .connect_timeout(config.connect_timeout)
         .pool_idle_timeout(std::time::Duration::from_secs(60))
         .redirect(policy)
         .build()

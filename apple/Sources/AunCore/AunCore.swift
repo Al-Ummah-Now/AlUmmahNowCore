@@ -7533,6 +7533,13 @@ public protocol UploadEngineProtocol: AnyObject, Sendable {
     func cancel(id: String) async throws 
     
     /**
+     * The person chose the file again after `source_missing` or `source_changed`
+     * (`UploadInfo.last_error_code`). The same video goes on from the place the server has; another
+     * file throws `InvalidInput` with the code `source_changed`.
+     */
+    func chooseFile(id: String, filePath: String) async throws 
+    
+    /**
      * Queues a file; returns the upload id.
      */
     func enqueue(request: UploadRequest) throws  -> String
@@ -7565,10 +7572,17 @@ public protocol UploadEngineProtocol: AnyObject, Sendable {
      */
     func list() throws  -> [UploadInfo]
     
+    /**
+     * Call when the device moved to another network (Wi-Fi to mobile data, another Wi-Fi), not for
+     * every connectivity event: uploads leave the old network's connections and go on at once.
+     */
+    func networkChanged() 
+    
     func pause(id: String) throws 
     
     /**
-     * Call when connectivity changes or the app returns to the foreground.
+     * Call when the network is back, the person signed in or the app returns to the foreground:
+     * uploads that wait for one of these try again now.
      */
     func poke() 
     
@@ -7747,6 +7761,28 @@ open func cancel(id: String)async throws   {
 }
     
     /**
+     * The person chose the file again after `source_missing` or `source_changed`
+     * (`UploadInfo.last_error_code`). The same video goes on from the place the server has; another
+     * file throws `InvalidInput` with the code `source_changed`.
+     */
+open func chooseFile(id: String, filePath: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_uploadengine_choose_file(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(id),FfiConverterString.lower(filePath)
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_void,
+            completeFunc: ffi_aun_core_rust_future_complete_void,
+            freeFunc: ffi_aun_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeAunError_lift
+        )
+}
+    
+    /**
      * Queues a file; returns the upload id.
      */
 open func enqueue(request: UploadRequest)throws  -> String  {
@@ -7830,6 +7866,17 @@ open func list()throws  -> [UploadInfo]  {
 })
 }
     
+    /**
+     * Call when the device moved to another network (Wi-Fi to mobile data, another Wi-Fi), not for
+     * every connectivity event: uploads leave the old network's connections and go on at once.
+     */
+open func networkChanged()  {try! rustCall() {
+    uniffi_aun_core_fn_method_uploadengine_network_changed(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
 open func pause(id: String)throws   {try rustCallWithError(FfiConverterTypeAunError_lift) {
     uniffi_aun_core_fn_method_uploadengine_pause(
             self.uniffiCloneHandle(),
@@ -7839,7 +7886,8 @@ open func pause(id: String)throws   {try rustCallWithError(FfiConverterTypeAunEr
 }
     
     /**
-     * Call when connectivity changes or the app returns to the foreground.
+     * Call when the network is back, the person signed in or the app returns to the foreground:
+     * uploads that wait for one of these try again now.
      */
 open func poke()  {try! rustCall() {
     uniffi_aun_core_fn_method_uploadengine_poke(
@@ -7990,8 +8038,14 @@ public func FfiConverterTypeUploadEngine_lower(_ value: UploadEngine) -> UInt64 
  */
 public protocol UploadListener: AnyObject, Sendable {
     
+    /**
+     * `sent_bytes` are with the server.
+     */
     func onProgress(id: String, sentBytes: UInt64, totalBytes: UInt64) 
     
+    /**
+     * Also called with the same state when `UploadInfo.waiting_for` or `slow` changed.
+     */
     func onState(id: String, state: UploadState, error: AunError?) 
     
 }
@@ -8051,6 +8105,9 @@ open class UploadListenerImpl: UploadListener, @unchecked Sendable {
     
 
     
+    /**
+     * `sent_bytes` are with the server.
+     */
 open func onProgress(id: String, sentBytes: UInt64, totalBytes: UInt64)  {try! rustCall() {
     uniffi_aun_core_fn_method_uploadlistener_on_progress(
             self.uniffiCloneHandle(),
@@ -8061,6 +8118,9 @@ open func onProgress(id: String, sentBytes: UInt64, totalBytes: UInt64)  {try! r
 }
 }
     
+    /**
+     * Also called with the same state when `UploadInfo.waiting_for` or `slow` changed.
+     */
 open func onState(id: String, state: UploadState, error: AunError?)  {try! rustCall() {
     uniffi_aun_core_fn_method_uploadlistener_on_state(
             self.uniffiCloneHandle(),
@@ -17690,6 +17750,10 @@ public struct UploadInfo: Equatable, Hashable {
     public var filePath: String
     public var title: String
     public var state: UploadState
+    /**
+     * Bytes the server has. Bytes on their way do not count, so it does not go back when a
+     * connection breaks.
+     */
     public var sentBytes: UInt64
     public var totalBytes: UInt64
     /**
@@ -17709,10 +17773,36 @@ public struct UploadInfo: Equatable, Hashable {
     public var priority: Int32
     public var createdAtMs: Int64
     public var updatedAtMs: Int64
+    /**
+     * Set while `state` is `Waiting`.
+     */
+    public var waitingFor: UploadWait?
+    /**
+     * When the server takes it again (Unix ms), for `UploadWait::Server`.
+     */
+    public var retryAtMs: Int64?
+    /**
+     * The internet has been slow for about a minute of sending; stays until it was good for as long.
+     * Show it as it is: every app then says so at the same moment.
+     */
+    public var slow: Bool
+    /**
+     * How long it still takes: steady enough to show, `None` while it cannot be told.
+     */
+    public var secondsLeft: UInt64?
+    /**
+     * When the server last took bytes (Unix ms); 0 before the first. An unfinished upload is kept
+     * there for a time after that.
+     */
+    public var lastByteAtMs: Int64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, filePath: String, title: String, state: UploadState, sentBytes: UInt64, totalBytes: UInt64, 
+    public init(id: String, filePath: String, title: String, state: UploadState, 
+        /**
+         * Bytes the server has. Bytes on their way do not count, so it does not go back when a
+         * connection breaks.
+         */sentBytes: UInt64, totalBytes: UInt64, 
         /**
          * Set once the server created the video.
          */videoId: String?, sha256: String?, lastError: String?, 
@@ -17721,7 +17811,24 @@ public struct UploadInfo: Equatable, Hashable {
          */lastErrorKind: String?, 
         /**
          * Machine-readable server code, such as `terms_required`.
-         */lastErrorCode: String?, priority: Int32, createdAtMs: Int64, updatedAtMs: Int64) {
+         */lastErrorCode: String?, priority: Int32, createdAtMs: Int64, updatedAtMs: Int64, 
+        /**
+         * Set while `state` is `Waiting`.
+         */waitingFor: UploadWait? = nil, 
+        /**
+         * When the server takes it again (Unix ms), for `UploadWait::Server`.
+         */retryAtMs: Int64? = nil, 
+        /**
+         * The internet has been slow for about a minute of sending; stays until it was good for as long.
+         * Show it as it is: every app then says so at the same moment.
+         */slow: Bool = false, 
+        /**
+         * How long it still takes: steady enough to show, `None` while it cannot be told.
+         */secondsLeft: UInt64? = nil, 
+        /**
+         * When the server last took bytes (Unix ms); 0 before the first. An unfinished upload is kept
+         * there for a time after that.
+         */lastByteAtMs: Int64 = Int64(0)) {
         self.id = id
         self.filePath = filePath
         self.title = title
@@ -17736,6 +17843,11 @@ public struct UploadInfo: Equatable, Hashable {
         self.priority = priority
         self.createdAtMs = createdAtMs
         self.updatedAtMs = updatedAtMs
+        self.waitingFor = waitingFor
+        self.retryAtMs = retryAtMs
+        self.slow = slow
+        self.secondsLeft = secondsLeft
+        self.lastByteAtMs = lastByteAtMs
     }
 
     
@@ -17767,7 +17879,12 @@ public struct FfiConverterTypeUploadInfo: FfiConverterRustBuffer {
                 lastErrorCode: FfiConverterOptionString.read(from: &buf), 
                 priority: FfiConverterInt32.read(from: &buf), 
                 createdAtMs: FfiConverterInt64.read(from: &buf), 
-                updatedAtMs: FfiConverterInt64.read(from: &buf)
+                updatedAtMs: FfiConverterInt64.read(from: &buf), 
+                waitingFor: FfiConverterOptionTypeUploadWait.read(from: &buf), 
+                retryAtMs: FfiConverterOptionInt64.read(from: &buf), 
+                slow: FfiConverterBool.read(from: &buf), 
+                secondsLeft: FfiConverterOptionUInt64.read(from: &buf), 
+                lastByteAtMs: FfiConverterInt64.read(from: &buf)
         )
     }
 
@@ -17786,6 +17903,11 @@ public struct FfiConverterTypeUploadInfo: FfiConverterRustBuffer {
         FfiConverterInt32.write(value.priority, into: &buf)
         FfiConverterInt64.write(value.createdAtMs, into: &buf)
         FfiConverterInt64.write(value.updatedAtMs, into: &buf)
+        FfiConverterOptionTypeUploadWait.write(value.waitingFor, into: &buf)
+        FfiConverterOptionInt64.write(value.retryAtMs, into: &buf)
+        FfiConverterBool.write(value.slow, into: &buf)
+        FfiConverterOptionUInt64.write(value.secondsLeft, into: &buf)
+        FfiConverterInt64.write(value.lastByteAtMs, into: &buf)
     }
 }
 
@@ -22799,6 +22921,102 @@ public func FfiConverterTypeUploadState_lower(_ value: UploadState) -> RustBuffe
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What an upload in the state `Waiting` waits for. It goes on by itself.
+ */
+
+public enum UploadWait: Equatable, Hashable {
+    
+    /**
+     * No internet, or none that gets through to the server.
+     */
+    case internet
+    /**
+     * Wi-Fi only is on and this network is metered.
+     */
+    case wifi
+    /**
+     * The person has to sign in again. Call `poke` afterwards (or open the engine again).
+     */
+    case signIn
+    /**
+     * The server asked to come back at `retry_at_ms`.
+     */
+    case server
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UploadWait: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUploadWait: FfiConverterRustBuffer {
+    typealias SwiftType = UploadWait
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UploadWait {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .internet
+        
+        case 2: return .wifi
+        
+        case 3: return .signIn
+        
+        case 4: return .server
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UploadWait, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .internet:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .wifi:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .signIn:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .server:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUploadWait_lift(_ buf: RustBuffer) throws -> UploadWait {
+    return try FfiConverterTypeUploadWait.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUploadWait_lower(_ value: UploadWait) -> RustBuffer {
+    return FfiConverterTypeUploadWait.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum VideoFormat: Equatable, Hashable {
     
@@ -23663,6 +23881,30 @@ fileprivate struct FfiConverterOptionTypeTelemetryPlaybackErrorCode: FfiConverte
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeTelemetryPlaybackErrorCode.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeUploadWait: FfiConverterRustBuffer {
+    typealias SwiftType = UploadWait?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeUploadWait.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeUploadWait.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -27418,6 +27660,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_uploadengine_cancel() != 43663) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_method_uploadengine_choose_file() != 54368) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_method_uploadengine_enqueue() != 34566) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -27439,10 +27684,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_uploadengine_list() != 42258) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aun_core_checksum_method_uploadengine_network_changed() != 36899) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aun_core_checksum_method_uploadengine_pause() != 16569) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_uploadengine_poke() != 21661) {
+    if (uniffi_aun_core_checksum_method_uploadengine_poke() != 59164) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_uploadengine_register_source_opener() != 8782) {
@@ -27472,10 +27720,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_uploadengine_watch_folder() != 13969) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_uploadlistener_on_progress() != 28291) {
+    if (uniffi_aun_core_checksum_method_uploadlistener_on_progress() != 62684) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_uploadlistener_on_state() != 5742) {
+    if (uniffi_aun_core_checksum_method_uploadlistener_on_state() != 26320) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_uploadsource_size() != 28960) {
