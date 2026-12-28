@@ -197,10 +197,10 @@ pub struct UploadInfo {
     /// How long it still takes: steady enough to show, `None` while it cannot be told.
     #[uniffi(default = None)]
     pub seconds_left: Option<u64>,
-    /// When the server last took bytes (Unix ms); 0 before the first. An unfinished upload is kept
-    /// there for a time after that.
-    #[uniffi(default = 0)]
-    pub last_byte_at_ms: i64,
+    /// The last day to finish the upload, a calendar date without a time zone (`2027-01-11`): after it the
+    /// server removes what it has. `None`: nothing will be removed, so name no day.
+    #[uniffi(default = None)]
+    pub finish_by: Option<String>,
 }
 
 impl UploadInfo {
@@ -213,7 +213,7 @@ impl UploadInfo {
             waiting_for: waiting_for.map(Into::into),
             retry_at_ms: (waiting_for == Some(aun_upload::WaitingFor::Server)).then_some(m.not_before_ms),
             slow: progress.slow,
-            last_byte_at_ms: m.last_byte_at_ms,
+            finish_by: m.finish_by,
             seconds_left: progress.time_left.filter(|_| sending).map(|d| d.as_secs()),
             id: m.id,
             file_path: m.request.file_path,
@@ -238,7 +238,7 @@ impl UploadInfo {
 pub trait UploadListener: Send + Sync {
     /// `sent_bytes` are with the server.
     fn on_progress(&self, id: String, sent_bytes: u64, total_bytes: u64);
-    /// Also called with the same state when `UploadInfo.waiting_for` or `slow` changed.
+    /// Also called with the same state when `UploadInfo.waiting_for`, `slow` or `finish_by` changed.
     fn on_state(&self, id: String, state: UploadState, error: Option<AunError>);
 }
 

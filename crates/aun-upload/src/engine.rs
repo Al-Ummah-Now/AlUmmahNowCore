@@ -80,6 +80,8 @@ pub struct UploadConfig {
     /// The person is told that the line is slow after this much slow sending, and no more after as
     /// much on a good line ([`UploadProgress::slow`]).
     pub tell_slow_after: Duration,
+    /// How often the server is asked for the last day to finish an upload.
+    pub finish_by_check: Duration,
 }
 
 impl Default for UploadConfig {
@@ -99,6 +101,7 @@ impl Default for UploadConfig {
             request_timeout: Duration::from_secs(60),
             slow_below: 250_000, // 2 Mbit/s
             tell_slow_after: Duration::from_secs(60),
+            finish_by_check: Duration::from_secs(3600),
         }
     }
 }
@@ -140,6 +143,9 @@ struct Inner {
     link: Mutex<Link>,
     line: Mutex<Line>,
     left: Mutex<HashMap<String, TimeLeft>>,
+    /// When to ask for each upload's last day again; an upload that is not here is asked for now.
+    ask_finish_by: Mutex<HashMap<String, tokio::time::Instant>>,
+    asking_finish_by: AtomicBool,
     /// Cancelled and replaced when the device moves to another network.
     network: Mutex<CancellationToken>,
     /// The network allowed uploading when it was last looked at.
@@ -264,6 +270,8 @@ impl UploadEngine {
                 link: Mutex::new(link),
                 line: Mutex::new(line),
                 left: Mutex::default(),
+                ask_finish_by: Mutex::default(),
+                asking_finish_by: AtomicBool::new(false),
                 network: Mutex::default(),
                 could_run: AtomicBool::new(true),
                 store,
@@ -383,7 +391,7 @@ impl UploadEngine {
             create_sent: false,
             last_piece_sent: false,
             waiting_for: None,
-            last_byte_at_ms: 0,
+            finish_by: None,
             last_error: None,
             last_error_kind: None,
             last_error_code: None,
@@ -723,6 +731,9 @@ impl Inner {
                 return;
             }
             m.state = state;
+            if state == UploadState::Cancelled {
+                m.finish_by = None;
+            }
             if let Some(t) = running.get(id) {
                 t.cancel();
             }
@@ -825,11 +836,14 @@ impl Inner {
         }
     }
 
-    /// The server has `offset` bytes. Anything new sets the waits back.
+    /// The server has `offset` bytes, also when that is less than it said before: it knows. Anything new sets the
+    /// waits back.
     fn accept(&self, id: &str, offset: u64) -> Result<()> {
         let result = self.update(id, |m| {
+            if offset < m.offset {
+                m.refusals = 0; // explained: what was refused lay behind a gap
+            }
             if offset > m.offset {
-                m.last_byte_at_ms = self.clock.now_ms();
                 m.attempts = 0;
                 m.refusals = 0;
                 m.clear_error();
@@ -878,11 +892,74 @@ impl Inner {
                 tracing::warn!(error = %e, "upload scheduling failed");
                 SCHEDULE_CHECK
             });
+            self.clone().renew_finish_by();
             tokio::select! {
                 _ = self.shutdown.cancelled() => return,
                 _ = self.wake.notified() => {}
                 _ = tokio::time::sleep(next) => {}
             }
+        }
+    }
+
+    /// Asks for the last day of the unfinished uploads whose answer is old. Every byte moves the day, and it also
+    /// comes and goes while an upload rests. Nothing waits for the answer.
+    fn renew_finish_by(self: Arc<Self>) {
+        let due: Vec<_> = {
+            let (Ok(uploads), Ok(ask)) = (self.uploads.lock(), self.ask_finish_by.lock()) else {
+                return;
+            };
+            let now = tokio::time::Instant::now();
+            uploads
+                .values()
+                .filter(|m| !matches!(m.state, UploadState::Done | UploadState::Cancelled))
+                .filter(|m| m.target.is_some() && ask.get(&m.id).is_none_or(|at| *at <= now))
+                .filter_map(|m| Some((m.id.clone(), m.video_id.clone()?, m.request.channel_id.clone())))
+                .collect()
+        };
+        if due.is_empty() || !self.can_run_now() || self.asking_finish_by.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        tokio::spawn(async move {
+            for (id, video_id, channel_id) in due {
+                tokio::select! {
+                    () = self.shutdown.cancelled() => break,
+                    () = self.ask_finish_by(&id, video_id, channel_id) => {}
+                }
+            }
+            self.asking_finish_by.store(false, Ordering::SeqCst);
+        });
+    }
+
+    async fn ask_finish_by(&self, id: &str, video_id: String, header_channel_id: Option<String>) {
+        let Ok(link) = self.link() else { return };
+        let params = aun_api::GetVideoUploadStatusParams {
+            id: video_id,
+            header_channel_id,
+        };
+        let day = match link.api.get_video_upload_status(&params).await {
+            Ok(answer) => answer.result.finish_by,
+            Err(e) => {
+                tracing::debug!(error = %e, "last day not renewed");
+                self.asked_finish_by(id, self.cfg().finish_by_check / 12);
+                return;
+            }
+        };
+        self.asked_finish_by(id, self.cfg().finish_by_check);
+        let changed = self.snapshot(id).is_ok_and(|m| m.finish_by != day);
+        if !changed {
+            return;
+        }
+        match self.update(id, |m| m.finish_by = day) {
+            // A failure was told with its error; it is not told again
+            Ok(m) if !m.state.is_terminal() => self.emit_state(id, m.state, None),
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "last day not saved"),
+        }
+    }
+
+    fn asked_finish_by(&self, id: &str, again: Duration) {
+        if let Ok(mut ask) = self.ask_finish_by.lock() {
+            ask.insert(id.to_owned(), tokio::time::Instant::now() + again);
         }
     }
 
@@ -1193,6 +1270,7 @@ impl Inner {
             if !m.state.is_terminal() {
                 m.state = UploadState::Done;
                 m.waiting_for = None;
+                m.finish_by = None;
                 m.clear_error();
             }
         })?;
@@ -1254,10 +1332,12 @@ impl Inner {
             m.upload_url = None;
             m.create_sent = false;
             m.offset = 0;
+            m.finish_by = res.finish_by;
             // The server answered: whatever it waited for is there
             m.attempts = 0;
             m.refusals = 0;
         })?;
+        self.asked_finish_by(id, self.cfg().finish_by_check);
         Ok(())
     }
 
@@ -1355,7 +1435,9 @@ impl Inner {
             } // else HEAD says; until then the number shown stays
             m.upload_url = upload_url;
             m.chunk_size = chunk;
+            m.finish_by = r.finish_by;
         })?;
+        self.asked_finish_by(id, self.cfg().finish_by_check);
         Ok(())
     }
 
@@ -1386,13 +1468,16 @@ impl Inner {
         let mut breaks = if m.attempts > 0 { QUICK_WAITS.len() } else { 0 };
         let mut furthest = m.offset;
         loop {
-            let result = self.transfer_once(id, source, cancel).await;
+            let mut moved = false;
+            let result = self.transfer_once(id, source, cancel, &mut moved).await;
             let m = self.snapshot(id)?;
-            // Further than ever: whatever went wrong before is over
-            let moved = m.offset > furthest;
+            // New bytes are there: whatever went wrong before is over
             if moved {
+                (refreshed, breaks) = (false, 0);
+            }
+            if m.offset > furthest {
                 furthest = m.offset;
-                (reauthorised, refreshed, breaks) = (false, false, 0);
+                reauthorised = false;
             }
             match result {
                 // 404/410: the proxy session (or direct authorisation) or the upload is gone. Once
@@ -1422,9 +1507,14 @@ impl Inner {
                         }
                         other => other?,
                     }
-                    // The server still names the upload that just answered 404/410 (its bytes were
-                    // lost, e.g. a video flagged needs_reupload): start a new one with the new session
-                    if gone.is_some() && self.snapshot(id)?.upload_url == gone {
+                    // The server still names the upload that just answered 404/410: it is asked once more. Only
+                    // when that says the same (its bytes were lost, e.g. a video flagged needs_reupload) a new
+                    // one starts with the new session.
+                    if let Some(url) = gone.filter(|url| {
+                        self.snapshot(id)
+                            .is_ok_and(|m| m.upload_url.as_ref() == Some(url))
+                    }) && self.is_gone(id, &url).await?
+                    {
                         self.update(id, |m| m.upload_url = None)?;
                     }
                     if let Some(stopped) = self.wait_to_recover(id, wait, cancel).await {
@@ -1468,6 +1558,19 @@ impl Inner {
         }
     }
 
+    async fn is_gone(&self, id: &str, upload_url: &str) -> Result<bool> {
+        let Some(target) = self.snapshot(id)?.target else {
+            return Ok(true);
+        };
+        let link = self.link()?;
+        let bearer = link.api.bearer().await;
+        let answer = link.tus.offset(&target, bearer.as_deref(), upload_url).await;
+        Ok(matches!(
+            answer,
+            Err(Error::NotFound { .. } | Error::Http { status: 410, .. })
+        ))
+    }
+
     /// Waits `halves` of `retry_base`. Returns early with the outcome when the upload is paused,
     /// cancelled or shut down, or when the network no longer allows uploading.
     async fn wait_to_recover(&self, id: &str, halves: u32, cancel: &CancellationToken) -> Option<Outcome> {
@@ -1500,6 +1603,7 @@ impl Inner {
         id: &str,
         source: &OpenSource,
         cancel: &CancellationToken,
+        moved: &mut bool,
     ) -> std::result::Result<Outcome, TransferError> {
         let m = self.snapshot(id)?;
         if m.upload_url.is_none() && m.create_sent {
@@ -1523,6 +1627,7 @@ impl Inner {
                     .offset(&target, bearer.as_deref(), u)
                     .await
                     .map_err(TransferError::Tus)?;
+                *moved |= offset > m.offset;
                 self.accept(id, offset.min(size))?;
                 u.clone()
             }
@@ -1603,11 +1708,13 @@ impl Inner {
                 self.wake.notify_one(); // others may start now
             }
             if now <= offset {
+                self.accept(id, now)?;
                 return Err(TransferError::Tus(Error::conflict(
                     "TUS upload did not move on".into(),
                 )));
             }
             offset = now;
+            *moved = true;
             self.accept(id, offset)?;
             source.validate_stream().await?;
         }

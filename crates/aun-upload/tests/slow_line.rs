@@ -654,6 +654,137 @@ async fn signed_out_waits_and_goes_on_after_the_sign_in() {
     rig.check_stored(len);
 }
 
+/// The server finds a gap and names a lower offset: at once, only at the next piece, in the middle of a piece, and
+/// after the app was closed. More often than there are tries; the same upload goes on and nothing is said.
+#[tokio::test(flavor = "multi_thread")]
+async fn lower_offset_of_the_server_goes_on_from_there() {
+    let host = Host::new(true, kbit(1000), Duration::ZERO);
+    let mut c = cfg();
+    c.max_attempts = 1;
+    c.chunk_size = Some(256 * 1024);
+    let rig = Rig::new(host, c.clone()).await;
+    let len = 4 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    let clean = |rig: &Rig| {
+        let m = rig.get(&id);
+        assert_eq!((m.last_error, m.refusals), (None, 0));
+        let states = rig.seen.states.lock().unwrap();
+        assert!(
+            !states.contains(&UploadState::Failed) && !states.contains(&UploadState::Waiting),
+            "{states:?}"
+        );
+    };
+    rig.engine.start();
+    let past = |rig: &Rig, bytes: u64| rig.get(&id).offset > bytes;
+    rig.until("a part", Duration::from_secs(20), || past(&rig, 1_200_000))
+        .await;
+    let url = rig.get(&id).upload_url;
+    for kept in [900_000, 700_000, 500_000] {
+        for fault in [Fault::Gap(kept), Fault::HiddenGap(kept)] {
+            rig.host.fault("PATCH", "/tus", fault);
+            rig.until("the lower offset", Duration::from_secs(20), || {
+                rig.get(&id).offset <= kept as u64
+            })
+            .await;
+            rig.until("more", Duration::from_secs(20), || past(&rig, 1_000_000))
+                .await;
+        }
+        rig.host.lose_after(kept);
+        rig.until("the lower offset", Duration::from_secs(20), || {
+            rig.get(&id).offset <= kept as u64
+        })
+        .await;
+        rig.until("more", Duration::from_secs(20), || past(&rig, 1_000_000))
+            .await;
+    }
+    clean(&rig);
+
+    rig.engine.shutdown();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    rig.host.lose_after(300_000);
+    let base = url.as_deref().unwrap().split("/api/").next().unwrap();
+    let engine = Rig::open(base, rig.dir.path(), &rig.tokens, &rig.net, c);
+    engine.add_listener(rig.seen.clone());
+    engine.start();
+    let rig = Rig { engine, ..rig };
+    rig.done(&id, Duration::from_secs(40)).await;
+    clean(&rig);
+    assert_eq!(rig.get(&id).upload_url, url, "the same address");
+    assert!(
+        *rig.host.stored.lock().unwrap() == content(len),
+        "stored bytes differ"
+    );
+    assert_eq!(rig.host.creates.load(Ordering::SeqCst), 1);
+    assert_eq!(rig.host.initiates.load(Ordering::SeqCst), 1);
+}
+
+/// One 404 for an upload the server still names and has: it goes on, nothing starts again.
+#[tokio::test(flavor = "multi_thread")]
+async fn upload_that_is_there_after_all_does_not_start_again() {
+    let host = Host::new(true, kbit(1000), Duration::ZERO);
+    let mut c = cfg();
+    c.chunk_size = Some(256 * 1024);
+    let rig = Rig::new(host, c).await;
+    let len = 2 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    rig.engine.start();
+    rig.until("a part", Duration::from_secs(20), || rig.get(&id).offset > 0)
+        .await;
+    rig.host.fault("PATCH", "/tus", Fault::Status(404));
+    rig.done(&id, Duration::from_secs(20)).await;
+    assert_eq!(rig.host.resumes.load(Ordering::SeqCst), 1);
+    rig.check_stored(len);
+}
+
+/// The last day to finish comes with the upload, moves, and goes when nothing will be removed.
+#[tokio::test(flavor = "multi_thread")]
+async fn last_day_to_finish_is_the_newest_the_server_named() {
+    let host = Host::new(true, kbit(300), Duration::ZERO);
+    *host.finish_by.lock().unwrap() = Some("2027-01-11");
+    let mut c = cfg();
+    c.chunk_size = Some(256 * 1024);
+    c.finish_by_check = Duration::from_millis(100);
+    let rig = Rig::new(host, c.clone()).await;
+    let len = 2 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    assert_eq!(rig.get(&id).finish_by, None);
+    rig.engine.start();
+    let day = |rig: &Rig| rig.get(&id).finish_by;
+    rig.until("a part", Duration::from_secs(20), || rig.get(&id).offset > 0)
+        .await;
+    assert_eq!(day(&rig).as_deref(), Some("2027-01-11"));
+    *rig.host.finish_by.lock().unwrap() = Some("2027-01-12");
+    rig.until("the next day", Duration::from_secs(20), || {
+        day(&rig).as_deref() == Some("2027-01-12")
+    })
+    .await;
+
+    // Also while it rests, and in the app opened again
+    rig.engine.pause(&id).unwrap();
+    rig.engine.shutdown();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let url = rig.get(&id).upload_url.unwrap();
+    let base = url.split("/api/").next().unwrap();
+    let engine = Rig::open(base, rig.dir.path(), &rig.tokens, &rig.net, c);
+    let rig = Rig { engine, ..rig };
+    assert_eq!(day(&rig).as_deref(), Some("2027-01-12"), "saved");
+    *rig.host.finish_by.lock().unwrap() = None;
+    rig.engine.start();
+    rig.until("no day", Duration::from_secs(20), || day(&rig).is_none())
+        .await;
+    assert_eq!(rig.get(&id).state, UploadState::Paused);
+
+    // A server that does not answer changes nothing and stops nothing
+    for _ in 0..50 {
+        rig.host.fault("GET", "/upload-status", Fault::Status(500));
+    }
+    *rig.host.finish_by.lock().unwrap() = Some("2027-01-13");
+    rig.engine.resume(&id).unwrap();
+    rig.done(&id, Duration::from_secs(20)).await;
+    assert_eq!(day(&rig), None, "a finished upload has no last day");
+    rig.check_stored(len);
+}
+
 /// A 409 that asking for the offset does not explain ends after `max_attempts`, without hammering.
 #[tokio::test(flavor = "multi_thread")]
 async fn refusal_that_stays_ends_the_upload() {
@@ -692,12 +823,10 @@ async fn file_that_is_gone_can_be_chosen_again() {
     let rig = Rig::new(host, cfg()).await;
     let len = 2 * 1024 * KIB;
     let id = rig.add("a.mp4", len);
-    assert_eq!(rig.get(&id).last_byte_at_ms, 0);
     rig.engine.start();
     rig.until("a part", Duration::from_secs(20), || rig.get(&id).offset > 0)
         .await;
     rig.engine.pause(&id).unwrap();
-    assert!(rig.get(&id).last_byte_at_ms > 0);
     std::fs::remove_file(rig.dir.path().join("a.mp4")).unwrap();
     rig.engine.resume(&id).unwrap();
     rig.until("the failure", Duration::from_secs(5), || {

@@ -137,10 +137,10 @@ pub struct UploadManifest {
     pub last_piece_sent: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting_for: Option<WaitingFor>,
-    /// When the server last accepted bytes (Unix ms); 0 before the first. It keeps an unfinished
-    /// upload for a time after that.
-    #[serde(default)]
-    pub last_byte_at_ms: i64,
+    /// The last day to finish it, `2027-01-11`: after it the server removes what it has. `None` while the server
+    /// names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_by: Option<String>,
     pub last_error: Option<String>,
     /// Stable snake_case error kind (see `aun_common::Error::kind`).
     #[serde(default)]
@@ -347,7 +347,7 @@ mod tests {
             create_sent: false,
             last_piece_sent: false,
             waiting_for: None,
-            last_byte_at_ms: 0,
+            finish_by: None,
             last_error: None,
             last_error_kind: None,
             last_error_code: None,

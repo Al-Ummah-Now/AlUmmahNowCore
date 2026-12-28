@@ -25,6 +25,9 @@ FFI; such changes are listed under **Breaking**.
     created, and an upload whose last answer got lost ends as done, not as failed.
   - A token that ends more than once during an upload is renewed each time. Signed out, the upload waits
     for the sign-in.
+  - A server that lost some bytes names a lower offset, and the upload goes on from there: the same upload,
+    no error, however often it happens. After a 404 or 410 for an upload the server still names, it is asked
+    once more before a new one starts.
   - A 409 that asking for the offset does not explain is tried a few times with waits, not without end.
 
 ### Changed
@@ -40,7 +43,8 @@ FFI; such changes are listed under **Breaking**.
   `slow` is for showing: it comes after about a minute of slow sending and goes after a minute on a good line.
 - `UploadEngine.choose_file(id, file_path)`: the person chose the file again after it was gone; the same video
   goes on from the saved place. `last_error_code` is `source_missing` or `source_changed` in these cases.
-- `UploadInfo.last_byte_at_ms`: when the server last took bytes.
+- `UploadInfo.finish_by`: the last day to finish an upload, a date without a time zone, from the server's
+  `finishBy`. Asked again every hour, also while an upload rests. Not set: nothing will be removed.
 - `UploadEngine.network_changed()`: call it when the device moved to another network.
 - Uploads saved by earlier versions go on where they were.
 
