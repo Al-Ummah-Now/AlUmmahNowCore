@@ -8044,7 +8044,7 @@ public protocol UploadListener: AnyObject, Sendable {
     func onProgress(id: String, sentBytes: UInt64, totalBytes: UInt64) 
     
     /**
-     * Also called with the same state when `UploadInfo.waiting_for` or `slow` changed.
+     * Also called with the same state when `UploadInfo.waiting_for`, `slow` or `finish_by` changed.
      */
     func onState(id: String, state: UploadState, error: AunError?) 
     
@@ -8119,7 +8119,7 @@ open func onProgress(id: String, sentBytes: UInt64, totalBytes: UInt64)  {try! r
 }
     
     /**
-     * Also called with the same state when `UploadInfo.waiting_for` or `slow` changed.
+     * Also called with the same state when `UploadInfo.waiting_for`, `slow` or `finish_by` changed.
      */
 open func onState(id: String, state: UploadState, error: AunError?)  {try! rustCall() {
     uniffi_aun_core_fn_method_uploadlistener_on_state(
@@ -17791,10 +17791,10 @@ public struct UploadInfo: Equatable, Hashable {
      */
     public var secondsLeft: UInt64?
     /**
-     * When the server last took bytes (Unix ms); 0 before the first. An unfinished upload is kept
-     * there for a time after that.
+     * The last day to finish the upload, a calendar date without a time zone (`2027-01-11`): after it the
+     * server removes what it has. `None`: nothing will be removed, so name no day.
      */
-    public var lastByteAtMs: Int64
+    public var finishBy: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -17826,9 +17826,9 @@ public struct UploadInfo: Equatable, Hashable {
          * How long it still takes: steady enough to show, `None` while it cannot be told.
          */secondsLeft: UInt64? = nil, 
         /**
-         * When the server last took bytes (Unix ms); 0 before the first. An unfinished upload is kept
-         * there for a time after that.
-         */lastByteAtMs: Int64 = Int64(0)) {
+         * The last day to finish the upload, a calendar date without a time zone (`2027-01-11`): after it the
+         * server removes what it has. `None`: nothing will be removed, so name no day.
+         */finishBy: String? = nil) {
         self.id = id
         self.filePath = filePath
         self.title = title
@@ -17847,7 +17847,7 @@ public struct UploadInfo: Equatable, Hashable {
         self.retryAtMs = retryAtMs
         self.slow = slow
         self.secondsLeft = secondsLeft
-        self.lastByteAtMs = lastByteAtMs
+        self.finishBy = finishBy
     }
 
     
@@ -17884,7 +17884,7 @@ public struct FfiConverterTypeUploadInfo: FfiConverterRustBuffer {
                 retryAtMs: FfiConverterOptionInt64.read(from: &buf), 
                 slow: FfiConverterBool.read(from: &buf), 
                 secondsLeft: FfiConverterOptionUInt64.read(from: &buf), 
-                lastByteAtMs: FfiConverterInt64.read(from: &buf)
+                finishBy: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -17907,7 +17907,7 @@ public struct FfiConverterTypeUploadInfo: FfiConverterRustBuffer {
         FfiConverterOptionInt64.write(value.retryAtMs, into: &buf)
         FfiConverterBool.write(value.slow, into: &buf)
         FfiConverterOptionUInt64.write(value.secondsLeft, into: &buf)
-        FfiConverterInt64.write(value.lastByteAtMs, into: &buf)
+        FfiConverterOptionString.write(value.finishBy, into: &buf)
     }
 }
 

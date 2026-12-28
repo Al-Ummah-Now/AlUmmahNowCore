@@ -9791,6 +9791,9 @@ pub struct GetUploadResumeEndpointResponseResult {
     /// ISO 8601 datetime when the session expires
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
+    /// The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day
+    #[serde(rename = "finishBy", skip_serializing_if = "Option::is_none")]
+    pub finish_by: Option<String>,
     /// Recommended chunk size in bytes
     #[serde(rename = "chunkSize")]
     pub chunk_size: f64,
@@ -10842,6 +10845,9 @@ pub struct GetVideoUploadStatusResponseResult {
     /// Status message or error description
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day
+    #[serde(rename = "finishBy", skip_serializing_if = "Option::is_none")]
+    pub finish_by: Option<String>,
     #[serde(rename = "encodingStatus", skip_serializing_if = "Option::is_none")]
     pub encoding_status: Option<GetVideoUploadStatusResponseResultEncodingStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -15107,6 +15113,9 @@ pub struct PostUploadBatchInitiateEndpointResponseResultItem {
     /// ISO 8601 datetime when the session expires
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
+    /// The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day
+    #[serde(rename = "finishBy", skip_serializing_if = "Option::is_none")]
+    pub finish_by: Option<String>,
     /// Recommended chunk size in bytes
     #[serde(rename = "chunkSize")]
     pub chunk_size: f64,
@@ -15411,6 +15420,9 @@ pub struct PostUploadInitiateEndpointResponseResult {
     /// ISO 8601 datetime when the TUS session expires
     #[serde(rename = "expiresAt", skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<String>,
+    /// The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day
+    #[serde(rename = "finishBy", skip_serializing_if = "Option::is_none")]
+    pub finish_by: Option<String>,
     /// Primary thumbnail URL
     #[serde(rename = "thumbnailUrl", skip_serializing_if = "Option::is_none")]
     pub thumbnail_url: Option<String>,

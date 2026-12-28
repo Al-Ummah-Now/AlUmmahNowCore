@@ -46317,6 +46317,10 @@
                             "type": "string",
                             "description": "ISO 8601 datetime when the session expires"
                           },
+                          "finishBy": {
+                            "type": "string",
+                            "description": "The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day"
+                          },
                           "chunkSize": {
                             "type": "number",
                             "description": "Recommended chunk size in bytes"
@@ -47100,6 +47104,10 @@
                           "type": "string",
                           "description": "ISO 8601 datetime when the TUS session expires"
                         },
+                        "finishBy": {
+                          "type": "string",
+                          "description": "The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day"
+                        },
                         "thumbnailUrl": {
                           "type": "string",
                           "description": "Primary thumbnail URL"
@@ -47345,6 +47353,10 @@
                         "expiresAt": {
                           "type": "string",
                           "description": "ISO 8601 datetime when the session expires"
+                        },
+                        "finishBy": {
+                          "type": "string",
+                          "description": "The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day"
                         },
                         "chunkSize": {
                           "type": "number",
@@ -55647,6 +55659,10 @@
                         "message": {
                           "type": "string",
                           "description": "Status message or error description"
+                        },
+                        "finishBy": {
+                          "type": "string",
+                          "description": "The last day to finish this upload (a date, YYYY-MM-DD); after it the upload is removed. Every byte moves it to 14 days later. Absent when nothing is removed: then name no day"
                         },
                         "encodingStatus": {
                           "type": "object",

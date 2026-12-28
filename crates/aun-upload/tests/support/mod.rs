@@ -17,6 +17,10 @@ pub enum Fault {
     Status(u16),
     /// Does the work, then the connection breaks before the answer.
     LoseAnswer,
+    /// Does the work, then finds only this many bytes without a gap, and says so.
+    Gap(usize),
+    /// The same, but the answer still counts what is behind the gap.
+    HiddenGap(usize),
 }
 
 #[derive(Default)]
@@ -41,6 +45,8 @@ pub struct Host {
     pub resumes: AtomicUsize,
     pub heads: AtomicUsize,
     pub completes: AtomicUsize,
+    /// The last day the server names.
+    pub finish_by: Mutex<Option<&'static str>>,
     pub connections: AtomicUsize,
     /// `(method, path part, fault)`: each is used once, in order.
     pub faults: Mutex<Vec<(&'static str, &'static str, Fault)>>,
@@ -119,6 +125,13 @@ impl Host {
 
     pub fn len(&self) -> u64 {
         self.stored.lock().unwrap().len() as u64
+    }
+
+    /// Only the first `kept` bytes are there without a gap; a piece under way breaks.
+    pub fn lose_after(&self, kept: usize) {
+        let mut stored = self.stored.lock().unwrap();
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        stored.truncate(kept);
     }
 
     async fn deaf(&self, number: usize) {
@@ -210,6 +223,14 @@ impl Host {
             let answer = match fault {
                 Some(Fault::LoseAnswer) => return Ok(()),
                 Some(Fault::Status(s)) => Self::answer(s, &[], "{}"),
+                Some(Fault::Gap(kept)) => {
+                    self.lose_after(kept);
+                    Self::answer(204, &[("Upload-Offset", self.len().to_string())], "")
+                }
+                Some(Fault::HiddenGap(kept)) => {
+                    self.lose_after(kept);
+                    answer
+                }
                 None => answer,
             };
             stream.write_all(answer.as_bytes()).await?;
@@ -269,12 +290,15 @@ impl Host {
     }
 
     fn handle(&self, method: &str, path: &str, length: Option<u64>) -> String {
+        let finish_by = (*self.finish_by.lock().unwrap())
+            .map(|day| format!(r#""finishBy":"{day}","#))
+            .unwrap_or_default();
         let session = |upload: Option<&str>| {
             let id = upload
                 .map(|u| format!(r#""tusUploadId":"{u}","#))
                 .unwrap_or_default();
             format!(
-                r#"{{"success":true,"result":{{"videoId":"v1","tusSessionId":"s1",{id}"expiresAt":"2099-01-01T00:00:00Z","chunkSize":67108864,"resumable":true,"videoMetadata":{{"title":"t","uploadStatus":"uploading"}}}}}}"#
+                r#"{{"success":true,"result":{{"videoId":"v1","tusSessionId":"s1",{id}{finish_by}"expiresAt":"2099-01-01T00:00:00Z","chunkSize":67108864,"resumable":true,"videoMetadata":{{"title":"t","uploadStatus":"uploading"}}}}}}"#
             )
         };
         match method {
@@ -282,6 +306,13 @@ impl Host {
                 self.initiates.fetch_add(1, Ordering::SeqCst);
                 Self::answer(200, &[], &session(None))
             }
+            "GET" if path.ends_with("/v1/upload-status") => Self::answer(
+                200,
+                &[],
+                &format!(
+                    r#"{{"success":true,"result":{{"videoId":"v1",{finish_by}"status":"uploading","message":"m","metadata":{{}},"timestamps":{{}}}}}}"#
+                ),
+            ),
             "GET" if path.contains("/upload/resume/") => {
                 self.resumes.fetch_add(1, Ordering::SeqCst);
                 let size = self.size.load(Ordering::SeqCst);
