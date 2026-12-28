@@ -658,7 +658,7 @@ async fn signed_out_waits_and_goes_on_after_the_sign_in() {
 /// after the app was closed. More often than there are tries; the same upload goes on and nothing is said.
 #[tokio::test(flavor = "multi_thread")]
 async fn lower_offset_of_the_server_goes_on_from_there() {
-    let host = Host::new(true, kbit(1000), Duration::ZERO);
+    let host = Host::new(true, kbit(600), Duration::ZERO);
     let mut c = cfg();
     c.max_attempts = 1;
     c.chunk_size = Some(256 * 1024);
@@ -679,23 +679,25 @@ async fn lower_offset_of_the_server_goes_on_from_there() {
     rig.until("a part", Duration::from_secs(20), || past(&rig, 1_200_000))
         .await;
     let url = rig.get(&id).upload_url;
+    // How often the server was heard to have just this much
+    let told = |bytes: usize| {
+        let sent = rig.seen.sent.lock().unwrap();
+        sent.iter().filter(|s| **s == bytes as u64).count()
+    };
     for kept in [900_000, 700_000, 500_000] {
-        for fault in [Fault::Gap(kept), Fault::HiddenGap(kept)] {
-            rig.host.fault("PATCH", "/tus", fault);
+        for fault in [Some(Fault::Gap(kept)), Some(Fault::HiddenGap(kept)), None] {
+            let before = told(kept);
+            match fault {
+                Some(fault) => rig.host.fault("PATCH", "/tus", fault),
+                None => rig.host.lose_after(kept),
+            }
             rig.until("the lower offset", Duration::from_secs(20), || {
-                rig.get(&id).offset <= kept as u64
+                told(kept) > before
             })
             .await;
             rig.until("more", Duration::from_secs(20), || past(&rig, 1_000_000))
                 .await;
         }
-        rig.host.lose_after(kept);
-        rig.until("the lower offset", Duration::from_secs(20), || {
-            rig.get(&id).offset <= kept as u64
-        })
-        .await;
-        rig.until("more", Duration::from_secs(20), || past(&rig, 1_000_000))
-            .await;
     }
     clean(&rig);
 
@@ -721,7 +723,7 @@ async fn lower_offset_of_the_server_goes_on_from_there() {
 /// One 404 for an upload the server still names and has: it goes on, nothing starts again.
 #[tokio::test(flavor = "multi_thread")]
 async fn upload_that_is_there_after_all_does_not_start_again() {
-    let host = Host::new(true, kbit(1000), Duration::ZERO);
+    let host = Host::new(true, kbit(600), Duration::ZERO);
     let mut c = cfg();
     c.chunk_size = Some(256 * 1024);
     let rig = Rig::new(host, c).await;
