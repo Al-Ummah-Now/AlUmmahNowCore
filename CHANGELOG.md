@@ -7,6 +7,43 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.28] - 2026-12-28
+
+### Fixed
+
+- Uploads work on slow and broken lines:
+  - A piece may take as long as the line needs. The limit for a whole request (30 s unless the app set
+    another) also ended pieces that were moving, so a 64 MiB piece failed on every line below about
+    18 Mbit/s, each time from its first byte.
+  - Trouble with the line or the server (no connection, a timeout, 408, 423, 429, 5xx) never ends an
+    upload. It waits, longer each time up to 5 minutes, and goes on from the offset the server names.
+    Before, 8 breaks in the whole upload ended it: bytes that arrived did not set the count back.
+  - A connection on which nothing moves is noticed and replaced. Before, an HTTP/2 connection that was
+    dead but not closed took every new try.
+  - The number of bytes sent counts what the server has, so it no longer jumps back after a break.
+  - Lost answers do no harm: the server is asked for the upload it may have made before another is
+    created, and an upload whose last answer got lost ends as done, not as failed.
+  - A token that ends more than once during an upload is renewed each time. Signed out, the upload waits
+    for the sign-in.
+  - A 409 that asking for the offset does not explain is tried a few times with waits, not without end.
+
+### Changed
+
+- Pieces take about 25 s to send, from 256 KiB up to the server's recommendation, by measured speed.
+- On a slow line (below 2 Mbit/s), and until the line was measured, one upload runs at a time.
+- An upload that waits after an error is `Waiting`, no longer `Queued`.
+- `UploadConfig.max_attempts` (Rust) counts only refusals that waiting does not explain.
+
+### Added
+
+- `UploadInfo.waiting_for` (`Internet`, `Wifi`, `SignIn`, `Server`), `retry_at_ms`, `slow` and `seconds_left`.
+  `slow` is for showing: it comes after about a minute of slow sending and goes after a minute on a good line.
+- `UploadEngine.choose_file(id, file_path)`: the person chose the file again after it was gone; the same video
+  goes on from the saved place. `last_error_code` is `source_missing` or `source_changed` in these cases.
+- `UploadInfo.last_byte_at_ms`: when the server last took bytes.
+- `UploadEngine.network_changed()`: call it when the device moved to another network.
+- Uploads saved by earlier versions go on where they were.
+
 ## [0.4.0-rc.27] - 2026-12-27
 
 ### Fixed
