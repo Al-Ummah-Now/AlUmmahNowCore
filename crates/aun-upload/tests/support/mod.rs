@@ -201,10 +201,13 @@ impl Host {
             let known = token.is_empty() || field("authorization") == Some(format!("Bearer {token}"));
             let offset = number("upload-offset").unwrap_or(0);
             let patch = method == "PATCH";
+            // Before the offset is compared, so that bytes lost in between are noticed
+            let begun = self.asked.load(Ordering::SeqCst);
             let takes = patch && known && offset == self.len();
             let answer = {
                 let _receiving = patch.then(|| Receiving::new(self));
-                self.body(&mut stream, rest, length, patch, takes).await?;
+                self.body(&mut stream, rest, length, patch.then_some(begun), takes)
+                    .await?;
                 if patch && known && !takes {
                     Self::answer(409, &[("Upload-Offset", self.len().to_string())], "{}")
                 } else if known {
@@ -242,23 +245,22 @@ impl Host {
         stream: &mut TcpStream,
         rest: Vec<u8>,
         length: u64,
-        patch: bool,
+        patch: Option<usize>,
         takes: bool,
     ) -> std::io::Result<()> {
-        if patch {
+        if patch.is_some() {
             // Time between pieces is lost for good: the line does not make up for it
             let mut next = self.next_free.lock().unwrap();
             let now = Instant::now();
             *next = Some(next.map_or(now, |t| t.max(now)));
         }
-        let begun = self.asked.load(Ordering::SeqCst);
         let mut left = length as usize;
         let mut piece = Vec::new();
         let mut part = rest;
         loop {
             part.truncate(left);
             left -= part.len();
-            if patch {
+            if let Some(begun) = patch {
                 let mut stored = self.stored.lock().unwrap();
                 if self.asked.load(Ordering::SeqCst) != begun {
                     // The client is elsewhere by now; what the kernel still held is not read

@@ -46325,6 +46325,10 @@
                             "type": "number",
                             "description": "Recommended chunk size in bytes"
                           },
+                          "minChunkSize": {
+                            "type": "number",
+                            "description": "Smallest chunk worth sending on a slow or broken line, in bytes: a chunk that breaks is lost whole, so size it by the measured speed"
+                          },
                           "resumable": {
                             "type": "boolean",
                             "description": "Whether upload supports resume"
@@ -47088,6 +47092,10 @@
                           "type": "number",
                           "description": "Recommended chunk size in bytes"
                         },
+                        "minChunkSize": {
+                          "type": "number",
+                          "description": "Smallest chunk worth sending on a slow or broken line, in bytes: a chunk that breaks is lost whole, so size it by the measured speed"
+                        },
                         "resumable": {
                           "type": "boolean",
                           "description": "Whether upload supports resume"
@@ -47361,6 +47369,10 @@
                         "chunkSize": {
                           "type": "number",
                           "description": "Recommended chunk size in bytes"
+                        },
+                        "minChunkSize": {
+                          "type": "number",
+                          "description": "Smallest chunk worth sending on a slow or broken line, in bytes: a chunk that breaks is lost whole, so size it by the measured speed"
                         },
                         "resumable": {
                           "type": "boolean",

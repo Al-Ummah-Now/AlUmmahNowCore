@@ -7,6 +7,20 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.29] - 2026-12-28
+
+### Fixed
+
+- On a line that breaks, little is sent twice, also when the server keeps nothing of a piece whose connection
+  broke. A piece takes at most 10 s (before: about 25 s) and at most a twelfth of the time the line usually
+  stays up, from 64 KiB (before: 256 KiB). On a line that became steady the pieces grow again within minutes.
+- How long the line stays up is kept for each account and server. An upload that goes on after an app start, or on
+  another network, does not learn it again by losing pieces.
+
+### Added
+
+- The server names the smallest piece it wants: `minChunkSize`, optional, in the upload session.
+
 ## [0.4.0-rc.28] - 2026-12-28
 
 ### Fixed

@@ -6,14 +6,15 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-/// The smallest piece while a line works.
-pub(crate) const MIN_PIECE: u64 = 256 * 1024;
+/// The first piece and the smallest one, unless the server asks for more.
+pub(crate) const MIN_PIECE: u64 = 64 * 1024;
 /// The biggest piece, whatever the server recommends.
 pub(crate) const MAX_PIECE: u64 = 64 * 1024 * 1024;
-/// The smallest piece on a line that breaks before `MIN_PIECE` gets through, again and again.
-const LAST_RESORT_PIECE: u64 = 64 * 1024;
-/// Breaks in a row, without a byte accepted, before pieces go below [`MIN_PIECE`].
-const FRUITLESS_BREAKS: u32 = 3;
+/// A server may keep nothing of a piece whose connection broke, so all of it is sent again. On a line that
+/// breaks, a piece takes at most this part of the time the line stays up: a break then costs little.
+const PIECES_BETWEEN_BREAKS: u32 = 12;
+/// How many of the last breaks tell how long the line stays up.
+const BREAKS_KEPT: usize = 8;
 /// What was said about the line is not said any more this long after the last piece.
 const FORGOTTEN_AFTER: Duration = Duration::from_secs(600);
 
@@ -34,7 +35,42 @@ pub(crate) struct Line {
     /// Time spent sending while the line was the opposite of what the person is told.
     otherwise: Duration,
     last_accepted: Option<Instant>,
-    fruitless: u32,
+    up: Uptime,
+    /// The smallest piece.
+    least: u64,
+}
+
+/// How long the line stays up. Kept across app starts, so that a resumed upload does not learn it again by
+/// losing pieces.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct Uptime {
+    /// Milliseconds of sending before each of the last breaks.
+    before_breaks: VecDeque<u64>,
+    /// Milliseconds of sending since the last one.
+    since: u64,
+}
+
+impl Uptime {
+    fn sent(&mut self, took: Duration) {
+        self.since = self.since.saturating_add(took.as_millis() as u64);
+    }
+
+    fn broke(&mut self) {
+        self.before_breaks.push_back(std::mem::take(&mut self.since));
+        while self.before_breaks.len() > BREAKS_KEPT {
+            self.before_breaks.pop_front();
+        }
+    }
+
+    /// `None` until it broke once. The middle of the last ones, so that one long good time does not count for
+    /// much, and at least as long as it is up now: a line that became steady is trusted again soon.
+    fn usual(&self) -> Option<Duration> {
+        let mut known: Vec<u64> = self.before_breaks.iter().copied().collect();
+        known.sort_unstable();
+        let middle = *known.get(known.len().saturating_sub(1) / 2)?;
+        Some(Duration::from_millis(middle.max(self.since)))
+    }
 }
 
 impl Line {
@@ -49,8 +85,24 @@ impl Line {
             told_slow: false,
             otherwise: Duration::ZERO,
             last_accepted: None,
-            fruitless: 0,
+            up: Uptime::default(),
+            least: MIN_PIECE,
         }
+    }
+
+    /// What was learned in an earlier run of the app.
+    pub fn remember(&mut self, up: Uptime) {
+        self.up = up;
+    }
+
+    pub fn uptime(&self) -> &Uptime {
+        &self.up
+    }
+
+    /// The smallest piece the server wants.
+    pub fn at_least(&mut self, least: u64) {
+        self.least = least.clamp(MIN_PIECE, MAX_PIECE);
+        self.piece = self.piece.max(self.least);
     }
 
     /// The size of the next piece, at most `max` (the server's recommendation).
@@ -78,35 +130,40 @@ impl Line {
         let secs = match self.speed {
             Some(speed) => 2.0 * len as f64 / speed.max(1.0),
             // As if at 2.7 kB/s; the time scale of the tests is in `piece_time`
-            None => 3.0 * len.min(MIN_PIECE) as f64 / 8000.0 * self.piece_time.as_secs_f64() / 25.0,
+            None => 3.0 * len.min(4 * MIN_PIECE) as f64 / 8000.0 * self.piece_time.as_secs_f64() / 10.0,
         };
         Duration::from_secs_f64(secs.min(3600.0))
     }
 
-    /// Another network: nothing measured on the old one counts. What the person is told changes only
-    /// once the new one was measured.
+    /// Another network: the speed measured on the old one does not count. How long the line stays up does:
+    /// the same bad line that comes back is another network to the system. What the person is told changes
+    /// only once the new one was measured.
     pub fn forget(&mut self) {
         *self = Self {
             told_slow: self.tells_slow(),
             last_accepted: self.last_accepted,
+            up: self.up.clone(),
+            least: self.least,
             ..Self::new(self.piece_time, self.slow_below, self.tell_after)
         };
+        self.piece = self.piece.max(self.least);
     }
 
     /// A piece of `len` bytes was accepted `took` after its request began, while `active` uploads
     /// shared the line. `cap`: the bandwidth limit the person set, which is not the line's doing.
     pub fn accepted(&mut self, len: u64, took: Duration, active: usize, cap: Option<u64>) {
-        self.fruitless = 0;
+        self.up.sent(took / active.max(1) as u32);
         let secs = took.as_secs_f64().max(0.001);
         let speed = len as f64 / secs;
         self.speed = Some(speed);
-        let wanted = (speed * self.piece_time.as_secs_f64()) as u64 / MIN_PIECE * MIN_PIECE;
-        let wanted = wanted.clamp(MIN_PIECE, MAX_PIECE);
+        let time = self.next_piece_time();
+        let wanted = (speed * time.as_secs_f64()) as u64 / MIN_PIECE * MIN_PIECE;
+        let wanted = wanted.clamp(self.least, MAX_PIECE);
         if wanted > self.piece.saturating_add(self.piece / 2) {
             // Only a full piece says that the line takes more. One that was over in no time says
             // little, except that the line is far from its limit: the next is much bigger.
             if len >= self.piece {
-                let step = if took < self.piece_time / 10 { 16 } else { 2 };
+                let step = if took < time / 10 { 16 } else { 4 };
                 self.piece = wanted.min(self.piece.saturating_mul(step));
             }
         } else if wanted < self.piece - self.piece / 3 {
@@ -118,7 +175,7 @@ impl Line {
         let limit = self.slow_below as f64;
         if capped || line > limit * 1.5 {
             self.slow = Some(false);
-        } else if line < limit && took >= self.piece_time / 5 {
+        } else if line < limit && took >= self.piece_time / 4 {
             // A short piece is mostly waiting for the answer: it does not show a slow line
             self.slow = Some(true);
         }
@@ -137,16 +194,23 @@ impl Line {
         }
     }
 
-    /// The connection broke or stood still. `moved`: the server had accepted bytes since the last break.
-    pub fn broke(&mut self, moved: bool) {
+    /// The connection broke or stood still, `after` the request of the piece on its way began, while `active`
+    /// uploads shared the line.
+    pub fn broke(&mut self, after: Duration, active: usize) {
         self.speed = None; // it may be much slower now
-        self.fruitless = if moved { 1 } else { self.fruitless + 1 };
-        let floor = if self.fruitless > FRUITLESS_BREAKS {
-            LAST_RESORT_PIECE
-        } else {
-            MIN_PIECE
-        };
-        self.piece = (self.piece / 2).max(floor);
+        self.up.sent(after / active.max(1) as u32);
+        // Without internet a piece fails at once. That is no line that was up for a moment.
+        if self.up.since as u128 > (self.piece_time / 40).as_millis() {
+            self.up.broke();
+        }
+        self.piece = (self.piece / 2).max(self.least);
+    }
+
+    /// How long the next piece should take.
+    fn next_piece_time(&self) -> Duration {
+        self.up.usual().map_or(self.piece_time, |up| {
+            (up / PIECES_BETWEEN_BREAKS).min(self.piece_time)
+        })
     }
 }
 
@@ -216,7 +280,7 @@ mod tests {
     const MAX: u64 = MAX_PIECE;
 
     fn line() -> Line {
-        Line::new(Duration::from_secs(25), 250_000, Duration::from_secs(60))
+        Line::new(Duration::from_secs(10), 250_000, Duration::from_secs(60))
     }
 
     /// Sends pieces at `speed` until the size settles; returns the sizes.
@@ -231,13 +295,13 @@ mod tests {
     }
 
     #[test]
-    fn pieces_take_20_to_30_seconds_on_any_line() {
+    fn pieces_take_about_10_seconds_on_any_line() {
         for kbit in [128.0, 500.0, 1000.0, 5000.0, 15_000.0] {
             let mut l = line();
             let speed = kbit * 125.0;
             run(&mut l, speed, 12);
             let secs = l.piece(MAX) as f64 / speed;
-            assert!((15.0..=38.0).contains(&secs), "{kbit} kbit/s: {secs} s");
+            assert!((5.0..=15.0).contains(&secs), "{kbit} kbit/s: {secs} s");
         }
     }
 
@@ -246,7 +310,10 @@ mod tests {
         let mut l = line();
         assert_eq!(run(&mut l, 8000.0, 3), [MIN_PIECE; 3]);
         let mut l = line();
-        assert_eq!(run(&mut l, 6_250_000.0, 4), [MIN_PIECE, 4 * MIB, MAX, MAX]);
+        assert_eq!(
+            run(&mut l, 6_250_000.0, 4),
+            [MIN_PIECE, MIB, 16 * MIB, 62_455_808]
+        );
         assert_eq!(
             l.piece(5 * MIB),
             5 * MIB,
@@ -276,32 +343,105 @@ mod tests {
         assert_eq!(l.piece(MAX), MIN_PIECE);
     }
 
+    /// Sends for `up` seconds at `speed`, then the line breaks in the middle of a piece; returns the last size.
+    fn run_and_break(line: &mut Line, speed: f64, up: f64) -> u64 {
+        let mut sent = 0.0;
+        loop {
+            let len = line.piece(MAX);
+            let took = len as f64 / speed;
+            if sent + took >= up {
+                line.broke(Duration::from_secs_f64(up - sent), 1);
+                return len;
+            }
+            line.accepted(len, Duration::from_secs_f64(took), 1, None);
+            sent += took;
+        }
+    }
+
     #[test]
-    fn breaks_halve_the_piece_and_only_fruitless_ones_go_below_the_minimum() {
+    fn on_a_line_that_breaks_a_piece_is_a_small_part_of_the_time_it_stays_up() {
+        for (speed, up) in [(32_000.0, 55.0), (125_000.0, 60.0), (1_000_000.0, 40.0)] {
+            let mut l = line();
+            let last = (0..10).map(|_| run_and_break(&mut l, speed, up)).last();
+            let secs = last.unwrap() as f64 / speed;
+            assert!(secs <= up / 10.0, "{speed} B/s, up {up} s: {secs} s");
+        }
         let mut l = line();
-        run(&mut l, 6_250_000.0, 4);
-        l.broke(true);
-        assert_eq!(l.piece(MAX), 32 * MIB);
+        let last = (0..10).map(|_| run_and_break(&mut l, 16_000.0, 20.0)).last();
+        assert_eq!(last, Some(MIN_PIECE), "never smaller");
+    }
+
+    #[test]
+    fn a_line_that_became_steady_is_trusted_again_within_minutes() {
+        let mut l = line();
+        for _ in 0..10 {
+            run_and_break(&mut l, 1_000_000.0, 30.0);
+        }
+        let mut secs = 0.0;
+        while l.piece(MAX) < 9 * MIB {
+            secs += run(&mut l, 1_000_000.0, 1)[0] as f64 / 1_000_000.0;
+        }
+        assert!(secs < 600.0, "{secs} s");
+        // One break after that: it is not taken for a line that always holds
+        l.broke(Duration::from_secs(5), 1);
+        run(&mut l, 1_000_000.0, 1);
+        assert!(l.piece(MAX) < 4 * MIB);
+    }
+
+    #[test]
+    fn what_was_learned_outlives_the_app_and_a_change_of_network() {
+        let mut l = line();
+        for _ in 0..3 {
+            run_and_break(&mut l, 16_000.0, 40.0);
+        }
+        let kept: Uptime = serde_json::from_str(&serde_json::to_string(l.uptime()).unwrap()).unwrap();
+        let mut again = line();
+        again.remember(kept);
+        assert_eq!(again.piece(MAX), MIN_PIECE);
+        again.forget();
+        assert_eq!(again.piece(MAX), MIN_PIECE);
+        run(&mut again, 16_000.0, 5);
+        assert_eq!(again.piece(MAX), MIN_PIECE);
+
+        let mut new = line();
+        new.remember(Uptime::default());
+        assert_eq!(new.piece(MAX), MIN_PIECE);
+    }
+
+    #[test]
+    fn the_server_can_ask_for_bigger_pieces() {
+        let mut l = line();
+        l.at_least(128 * 1024);
+        assert_eq!(l.piece(MAX), 128 * 1024);
+        for _ in 0..10 {
+            run_and_break(&mut l, 16_000.0, 20.0);
+        }
+        assert_eq!(l.piece(MAX), 128 * 1024);
+        l.at_least(1);
+        run(&mut l, 16_000.0, 1);
+        assert_eq!(l.piece(MAX), MIN_PIECE, "not below our own");
+    }
+
+    #[test]
+    fn no_internet_at_all_does_not_count_as_breaks() {
+        let mut l = line();
+        run(&mut l, 1_000_000.0, 12);
         for _ in 0..20 {
-            l.broke(true);
+            l.broke(Duration::from_millis(5), 1);
         }
         assert_eq!(l.piece(MAX), MIN_PIECE);
-        for _ in 0..5 {
-            l.broke(false);
-        }
-        assert_eq!(l.piece(MAX), LAST_RESORT_PIECE);
-        run(&mut l, 100_000.0, 1);
-        assert!(l.piece(MAX) > LAST_RESORT_PIECE);
+        run(&mut l, 1_000_000.0, 6);
+        assert!(l.piece(MAX) > 4 * MIB);
     }
 
     #[test]
     fn silence_allowed_follows_the_measured_speed() {
         let mut l = line();
-        assert_eq!(l.silence(MIN_PIECE).as_secs(), 98);
+        assert_eq!(l.silence(MIN_PIECE).as_secs(), 24);
         run(&mut l, 16_000.0, 1);
-        assert_eq!(l.silence(MIN_PIECE).as_secs(), 32);
-        l.broke(true);
-        assert_eq!(l.silence(MIN_PIECE).as_secs(), 98);
+        assert_eq!(l.silence(MIN_PIECE).as_secs(), 8);
+        l.broke(Duration::from_secs(5), 1);
+        assert_eq!(l.silence(MIN_PIECE).as_secs(), 24);
     }
 
     #[test]
@@ -339,7 +479,7 @@ mod tests {
         slow(&mut l, 25);
         slow(&mut l, 25);
         assert!(!l.tells_slow());
-        l.broke(true); // a break is not a good line
+        l.broke(Duration::from_secs(5), 1); // a break is not a good line
         slow(&mut l, 25);
         assert!(l.tells_slow());
 

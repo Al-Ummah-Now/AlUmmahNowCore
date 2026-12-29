@@ -96,7 +96,7 @@ impl Default for UploadConfig {
             tus_endpoint: None,
             retry_base: Duration::from_secs(2),
             max_wait: Duration::from_secs(300),
-            piece_time: Duration::from_secs(25),
+            piece_time: Duration::from_secs(10),
             stall_after: Duration::from_secs(45),
             request_timeout: Duration::from_secs(60),
             slow_below: 250_000, // 2 Mbit/s
@@ -263,7 +263,8 @@ impl UploadEngine {
             uploads.insert(m.id.clone(), m);
         }
         let link = Link::new(&api, &cfg)?;
-        let line = Line::new(cfg.piece_time, cfg.slow_below, cfg.tell_slow_after);
+        let mut line = Line::new(cfg.piece_time, cfg.slow_below, cfg.tell_slow_after);
+        line.remember(store.uptime(&account_id, &api.config().base_url));
         let throttle = Arc::new(Throttle::new(cfg.bandwidth_bytes_per_sec));
         Ok(Self {
             inner: Arc::new(Inner {
@@ -386,6 +387,7 @@ impl UploadEngine {
             offset: 0,
             bytes_accepted: false,
             chunk_size: 0,
+            min_chunk_size: 0,
             attempts: 0,
             refusals: 0,
             create_sent: false,
@@ -1277,8 +1279,20 @@ impl Inner {
         if m.state != UploadState::Done {
             return Ok(Outcome::Interrupted);
         }
+        self.save_uptime();
         self.emit_state(id, UploadState::Done, None);
         Ok(Outcome::Done)
+    }
+
+    fn save_uptime(&self) {
+        let saved = self.link().and_then(|link| {
+            let up = lock(&self.line)?.uptime().clone();
+            self.store
+                .save_uptime(&self.account_id, &link.api.config().base_url, &up)
+        });
+        if let Err(e) = saved {
+            tracing::warn!(error = %e, "what is known about the line was not saved");
+        }
     }
 
     async fn initiate(
@@ -1324,11 +1338,13 @@ impl Inner {
         }
         let endpoint = self.tus_endpoint();
         let chunk = self.chunk_size(res.chunk_size as u64);
+        let least = res.min_chunk_size.unwrap_or(0.0) as u64;
         self.update(id, |m| {
             m.video_id = Some(res.video_id);
             m.tus_session_id = Some(res.tus_session_id);
             m.target = Some(TusTarget::Proxy { endpoint });
             m.chunk_size = chunk;
+            m.min_chunk_size = least;
             m.upload_url = None;
             m.create_sent = false;
             m.offset = 0;
@@ -1426,6 +1442,7 @@ impl Inner {
             None => None,
         };
         let chunk = self.chunk_size(r.chunk_size as u64);
+        let least = r.min_chunk_size.unwrap_or(0.0) as u64;
         self.update(id, |m| {
             m.target = Some(TusTarget::Proxy { endpoint });
             m.tus_session_id = Some(r.tus_session_id);
@@ -1435,6 +1452,7 @@ impl Inner {
             } // else HEAD says; until then the number shown stays
             m.upload_url = upload_url;
             m.chunk_size = chunk;
+            m.min_chunk_size = least;
             m.finish_by = r.finish_by;
         })?;
         self.asked_finish_by(id, self.cfg().finish_by_check);
@@ -1539,9 +1557,6 @@ impl Inner {
                 {
                     tracing::debug!(error = %error, offset = m.offset, "piece not accepted");
                     if matches!(error, Error::Network(_)) {
-                        if let Ok(mut line) = self.line.lock() {
-                            line.broke(moved);
-                        }
                         self.renew_link();
                     }
                     let Some(wait) = QUICK_WAITS.get(breaks) else {
@@ -1678,8 +1693,13 @@ impl Inner {
                 return Ok(Outcome::Turn);
             }
             source.validate_stream().await?;
-            let most = self.snapshot(id)?.chunk_size.max(MIN_PIECE);
-            let len = lock(&self.line)?.piece(most).min(size - offset);
+            let now = self.snapshot(id)?;
+            let (most, least) = (now.chunk_size.max(MIN_PIECE), now.min_chunk_size);
+            let len = {
+                let mut line = lock(&self.line)?;
+                line.at_least(least);
+                line.piece(most).min(size - offset)
+            };
             let m = if offset + len == size && !m.last_piece_sent {
                 self.update(id, |m| m.last_piece_sent = true)?
             } else {
@@ -1753,6 +1773,7 @@ impl Inner {
         let silence = lock(&self.line)?.silence(len).max(cfg.stall_after);
         let patience = (silence * (1 << m.attempts.min(3))).max(NETWORK_CHECK);
         let bearer = link.api.bearer().await;
+        let began = tokio::time::Instant::now();
         let mut request = std::pin::pin!(link.tus.patch(
             target,
             bearer.as_deref(),
@@ -1803,6 +1824,12 @@ impl Inner {
                 Ok(Piece::Stopped(Outcome::Interrupted))
             }
             Err(e) => {
+                if matches!(e, Error::Network(_)) {
+                    // Until something last moved: a dead line that nobody told us about is not up
+                    let up = began.elapsed().saturating_sub(moved.still_for());
+                    lock(&self.line)?.broke(up, self.sending().len());
+                    self.save_uptime();
+                }
                 if m.last_piece_sent && !passes(&e) {
                     self.update(&m.id, |m| m.last_piece_sent = false)?; // answered: not taken
                 }

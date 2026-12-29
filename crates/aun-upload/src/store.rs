@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use aun_common::{Error, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::line::Uptime;
 use crate::tus::TusTarget;
 
 /// What the user asked to upload.
@@ -123,6 +124,9 @@ pub struct UploadManifest {
     pub bytes_accepted: bool,
     /// The biggest piece to send at once (the server's recommendation).
     pub chunk_size: u64,
+    /// The smallest piece the server wants; 0 when it did not say.
+    #[serde(default)]
+    pub min_chunk_size: u64,
     /// Breaks in a row; bytes the server accepts set it back. Decides how long the next wait is.
     pub attempts: u32,
     /// Answers in a row that no waiting explains (a 404 or 409 that stays). Only these end an upload.
@@ -196,10 +200,28 @@ impl ManifestStore {
     /// The lock file an engine holds for `account_id` in this directory. Accounts get separate
     /// locks because each engine only loads and writes its own account's manifests.
     pub fn lock_path(&self, account_id: &str) -> PathBuf {
-        use sha2::Digest;
-        let digest = sha2::Sha256::digest(account_id.as_bytes());
-        let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
-        self.dir.join(format!(".account-{hex}.lock"))
+        self.dir.join(format!(".account-{}.lock", short_hash(account_id)))
+    }
+
+    /// Where the engine of `account_id` keeps what it knows about the line to `server`.
+    fn line_path(&self, account_id: &str, server: &str) -> PathBuf {
+        self.dir.join(format!(
+            ".line-{}",
+            short_hash(&format!("{account_id}\n{server}"))
+        ))
+    }
+
+    pub(crate) fn uptime(&self, account_id: &str, server: &str) -> Uptime {
+        std::fs::read(self.line_path(account_id, server))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// A lost or broken file only means that the line is learned again.
+    pub(crate) fn save_uptime(&self, account_id: &str, server: &str, up: &Uptime) -> Result<()> {
+        std::fs::write(self.line_path(account_id, server), serde_json::to_vec(up)?)?;
+        Ok(())
     }
 
     /// Replaces the manifest atomically. The temp name is unique per write (process id plus a
@@ -255,6 +277,12 @@ impl ManifestStore {
         });
         Ok(out)
     }
+}
+
+fn short_hash(of: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(of.as_bytes());
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 /// The code of the error for a file that is not there (any more).
@@ -342,6 +370,7 @@ mod tests {
             offset,
             bytes_accepted: false,
             chunk_size: 1 << 20,
+            min_chunk_size: 0,
             attempts: 0,
             refusals: 0,
             create_sent: false,

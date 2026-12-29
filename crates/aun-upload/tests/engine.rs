@@ -121,7 +121,7 @@ async fn mount_api(server: &MockServer, initiate_expect: u64) {
         .and(header("channelId", "ch1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "success": true,
-            "result": {"videoId": "v1", "tusSessionId": "s1", "chunkSize": 1}
+            "result": {"videoId": "v1", "tusSessionId": "s1", "chunkSize": 1, "minChunkSize": 256 * KIB}
         })))
         .expect(initiate_expect)
         .mount(server)
@@ -452,7 +452,7 @@ async fn expired_proxy_session_starts_again_with_a_fresh_session() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "success": true,
             "result": {"videoId": "v1", "tusSessionId": "s2", "expiresAt": "2099-01-01T00:00:00Z",
-                       "chunkSize": 1, "resumable": true,
+                       "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": true,
                        "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}
         })))
         .expect(1)
@@ -500,7 +500,7 @@ async fn lost_upload_continues_at_the_earlier_proxy_upload() {
             "success": true,
             "result": {"videoId": "v1", "tusSessionId": "s9", "tusUploadId": "s9.v1",
                        "tusUploadFileSize": size, "expiresAt": "2099-01-01T00:00:00Z",
-                       "chunkSize": 1, "resumable": true,
+                       "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": true,
                        "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}
         })))
         .expect(1)
@@ -583,7 +583,7 @@ impl Respond for Lossy {
             return ResponseTemplate::new(200).set_body_json(json!({
                 "success": true,
                 "result": {"videoId": "v1", "tusSessionId": "s2", "tusUploadId": format!("up{n}"),
-                           "expiresAt": "2099-01-01T00:00:00Z", "chunkSize": 1, "resumable": true,
+                           "expiresAt": "2099-01-01T00:00:00Z", "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": true,
                            "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}
             }));
         }
@@ -1270,7 +1270,7 @@ async fn reauthorise_rejects_traversal_in_tus_upload_id() {
             "result": {
                 "tusSessionId": "s2",
                 "tusUploadId": "..",
-                "chunkSize": 262144
+                "chunkSize": 262144, "minChunkSize": 262144
             }
         })))
         .mount(&server)
@@ -1318,7 +1318,7 @@ async fn reupload_goes_into_the_existing_video_without_initiate() {
     mount_reupload_resume(
         &server,
         json!({"videoId": "vF", "tusSessionId": "s1", "expiresAt": "2099-01-01T00:00:00Z",
-               "chunkSize": 1, "resumable": false,
+               "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": false,
                "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}),
         1,
     )
@@ -1364,7 +1364,7 @@ async fn reupload_continues_the_earlier_upload_of_the_same_size() {
         &server,
         json!({"videoId": "vF", "tusSessionId": "s9", "tusUploadId": "s9.vF",
                "tusUploadFileSize": size, "expiresAt": "2099-01-01T00:00:00Z",
-               "chunkSize": 1, "resumable": true,
+               "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": true,
                "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}),
         1,
     )
@@ -1407,7 +1407,7 @@ async fn reupload_of_a_different_size_starts_a_new_upload() {
         &server,
         json!({"videoId": "vF", "tusSessionId": "s1", "tusUploadId": "old.vF",
                "tusUploadFileSize": 999, "expiresAt": "2099-01-01T00:00:00Z",
-               "chunkSize": 1, "resumable": true,
+               "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": true,
                "videoMetadata": {"title": "t", "uploadStatus": "failed"}}),
         1,
     )
@@ -1489,7 +1489,7 @@ async fn reupload_survives_a_restart_without_asking_for_another_session() {
     mount_reupload_resume(
         &server,
         json!({"videoId": "vF", "tusSessionId": "s1", "expiresAt": "2099-01-01T00:00:00Z",
-               "chunkSize": 1, "resumable": false,
+               "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": false,
                "videoMetadata": {"title": "t", "uploadStatus": "uploading"}}),
         1, // one session across both launches
     )
@@ -1558,7 +1558,7 @@ async fn reupload_whose_earlier_upload_is_lost_starts_a_new_one_in_the_same_vide
         &server,
         json!({"videoId": "vF", "tusSessionId": "s9", "tusUploadId": "s9.vF",
                "tusUploadFileSize": size, "expiresAt": "2099-01-01T00:00:00Z",
-               "chunkSize": 1, "resumable": true,
+               "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": true,
                "videoMetadata": {"title": "t", "uploadStatus": "failed"}}),
         2, // the first session, then once more after the 404
     )
@@ -1846,7 +1846,7 @@ async fn upload_with_hook(
         .and(path(request_path))
         .respond_with(Responding(
             at.clone(),
-            json!({"videoId": "v1", "tusSessionId": "s1", "chunkSize": 1, "status": "processing", "message": "ok"}),
+            json!({"videoId": "v1", "tusSessionId": "s1", "chunkSize": 1, "minChunkSize": 256 * KIB, "status": "processing", "message": "ok"}),
         ))
         .expect(1)
         .mount(server)
