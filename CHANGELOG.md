@@ -13,16 +13,20 @@ FFI; such changes are listed under **Breaking**.
 
 - A file uploaded again into a video never goes on in the earlier upload of another file. Before, the same size was
   enough, and the video could end up as a mix of both files. An upload still goes on in the one it created itself.
-  The earlier one of the video is used only when it is known to be of the same file: by size and content hash when
-  this device still has them, else by size and original file name. Any other file starts from 0 in the same video.
-- `choose_file` with `compute_checksum` off compared the size only once bytes were sent. It compares the name too.
+  Another one of the video is used only when it is known to be of the same file: by its content (the server's hash of
+  the first and last MiB, or the hash this device kept), else by size and file name. Any other file starts from 0 in
+  the same video. With a server that sends no hash and no name, what this device and the app know decides.
+- `choose_file` with `compute_checksum` off compared the size only once bytes were sent. It compares the content of
+  the first and last MiB too.
 
 ### Added
 
+- Every upload tells the server the hash of its first and last MiB (`filehash` in `Upload-Metadata`), and the answers'
+  `tusUploadFileName` and `tusUploadFileHash` are read. Another device can then go on with the same file.
 - `UploadRequest.file_name` (default `None`): the name of the picked file, for apps that upload a copy with another
-  name.
+  name. The server gets this name, in the fingerprint and with the upload.
 - `UploadRequest.reupload_file_name` (default `None`): the original file name the server kept for the video of
-  `reupload_video_id`. Without it, and without the hash on this device, the file starts from 0.
+  `reupload_video_id`, used when the server names none with the earlier upload.
 
 ### Changed
 

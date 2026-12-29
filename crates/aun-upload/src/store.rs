@@ -72,9 +72,13 @@ pub enum UploadState {
 }
 
 impl UploadRequest {
-    /// The name of the picked file.
+    /// The name of the picked file. The fingerprint and the upload's metadata both carry it: the server takes
+    /// two names for two files. One it would refuse (empty, or over 512 characters) is not sent.
     pub(crate) fn picked_name(&self) -> Option<String> {
-        self.file_name.clone().or_else(|| name_of(&self.file_path))
+        self.file_name
+            .clone()
+            .filter(|name| !name.is_empty() && name.encode_utf16().count() <= 512)
+            .or_else(|| name_of(&self.file_path))
     }
 }
 
@@ -132,6 +136,9 @@ pub struct UploadManifest {
     pub file_mtime_ms: i64,
     /// SHA-256 of the whole file (hex), for duplicate detection and integrity.
     pub sha256: Option<String>,
+    /// SHA-256 of its first and last MiB (hex), as in the fingerprint: the server keeps it with an upload.
+    #[serde(default)]
+    pub ends_hash: Option<String>,
     pub video_id: Option<String>,
     pub tus_session_id: Option<String>,
     pub target: Option<TusTarget>,
@@ -383,6 +390,7 @@ mod tests {
             file_size: 1 << 30,
             file_mtime_ms: 0,
             sha256: None,
+            ends_hash: None,
             video_id: None,
             tus_session_id: None,
             target: None,

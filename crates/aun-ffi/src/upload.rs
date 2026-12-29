@@ -103,8 +103,8 @@ pub struct UploadRequest {
     #[uniffi(default = None)]
     pub file_name: Option<String>,
     /// The original file name the server kept for the video of `reupload_video_id`. A file goes on in the
-    /// earlier upload only when it is known to be the same one: by the content hash this device kept, else by
-    /// its size and this name. Any other starts from 0 in the same video.
+    /// earlier upload only when it is known to be the same one: by its content, else by its size and name (the
+    /// one the server kept with that upload, else this one). Any other starts from 0 in the same video.
     #[uniffi(default = None)]
     pub reupload_file_name: Option<String>,
 }

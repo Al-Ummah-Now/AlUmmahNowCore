@@ -46340,6 +46340,14 @@
                           "tusUploadId": {
                             "type": "string",
                             "description": "Proxy upload id of the reused video's earlier upload: resume at /api/videos/tus/<tusUploadId>"
+                          },
+                          "tusUploadFileName": {
+                            "type": "string",
+                            "description": "The file name that earlier upload (tusUploadId) was created with, when known. Without a hash to compare, resume it only with a file of this name and the same size"
+                          },
+                          "tusUploadFileHash": {
+                            "type": "string",
+                            "description": "SHA-256 (hex) of the first and last MiB of the earlier upload's file, when its client sent it (filehash upload metadata). Resume it only with a file of the same hash; the name may have changed"
                           }
                         },
                         "required": [
@@ -47108,6 +47116,14 @@
                           "type": "string",
                           "description": "Proxy upload id of the reused video's earlier upload: resume at /api/videos/tus/<tusUploadId>"
                         },
+                        "tusUploadFileName": {
+                          "type": "string",
+                          "description": "The file name that earlier upload (tusUploadId) was created with, when known. Without a hash to compare, resume it only with a file of this name and the same size"
+                        },
+                        "tusUploadFileHash": {
+                          "type": "string",
+                          "description": "SHA-256 (hex) of the first and last MiB of the earlier upload's file, when its client sent it (filehash upload metadata). Resume it only with a file of the same hash; the name may have changed"
+                        },
                         "expiresAt": {
                           "type": "string",
                           "description": "ISO 8601 datetime when the TUS session expires"
@@ -47357,6 +47373,14 @@
                         "tusUploadFileSize": {
                           "type": "number",
                           "description": "Size in bytes of the earlier upload (tusUploadId); a different file must start a new upload instead of resuming it"
+                        },
+                        "tusUploadFileName": {
+                          "type": "string",
+                          "description": "The file name that earlier upload (tusUploadId) was created with, when known. Without a hash to compare, resume it only with a file of this name and the same size"
+                        },
+                        "tusUploadFileHash": {
+                          "type": "string",
+                          "description": "SHA-256 (hex) of the first and last MiB of the earlier upload's file, when its client sent it (filehash upload metadata). Resume it only with a file of the same hash; the name may have changed"
                         },
                         "expiresAt": {
                           "type": "string",

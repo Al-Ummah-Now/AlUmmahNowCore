@@ -22,7 +22,9 @@ use aun_common::lock::StoreLock;
 use aun_common::platform::{AlwaysOnline, Clock, Connectivity, SystemClock};
 use aun_common::{Error, Result};
 use tokio_util::sync::CancellationToken;
+use unicode_normalization::UnicodeNormalization;
 
+use crate::fingerprint::ends_hash;
 use crate::line::{Line, MAX_PIECE, MIN_PIECE, TimeLeft};
 use crate::source::{PIECE, UploadSource, UploadSourceOpener, read_piece, sha256_source};
 use crate::store::{
@@ -448,6 +450,7 @@ impl UploadEngine {
             file_size: size,
             file_mtime_ms: mtime,
             sha256: None,
+            ends_hash: None,
             // A re-upload goes into its existing video: never initiated, its session comes from upload/resume
             video_id: request.reupload_video_id.clone(),
             request,
@@ -551,7 +554,10 @@ impl UploadEngine {
                     Some(hash) => sha256_file(&path)? == *hash,
                     // Hashed before the first byte goes out, unless that is turned off
                     None if m.upload_url.is_none() && !m.create_sent => true,
-                    None => name_of(&path.to_string_lossy()) == m.request.picked_name(),
+                    None => match &m.ends_hash {
+                        Some(hash) => ends_hash(&path, size)? == *hash,
+                        None => name_of(&path.to_string_lossy()) == m.request.picked_name(),
+                    },
                 };
             same.then_some(mtime).ok_or_else(OpenSource::changed)
         })
@@ -563,7 +569,9 @@ impl UploadEngine {
             m.source = UploadSourceKind::Path;
             m.request.file_path = file_path.to_owned();
             if m.sha256.is_none() {
-                m.request.file_name = None; // may be another file: the old name says nothing about it
+                // May be another file: what is known of the last one says nothing about it
+                m.request.file_name = None;
+                m.ends_hash = None;
             }
             m.file_mtime_ms = mtime;
             m.state = UploadState::Queued;
@@ -1283,17 +1291,17 @@ impl Inner {
 
         // 2. Upload session (never re-initiated once stored)
         let m = self.snapshot(id)?;
-        if m.video_id.is_none() {
-            if !self.enter(id, cancel, UploadState::Initiating)? {
-                return Ok(Outcome::Interrupted);
-            }
+        if m.target.is_none() && !self.enter(id, cancel, UploadState::Initiating)? {
+            return Ok(Outcome::Interrupted);
+        }
+        if m.video_id.is_none() || m.ends_hash.is_none() {
             let fingerprint = {
                 let source = source.clone();
-                let path = m.request.file_path;
+                let name = m.request.picked_name();
                 let token = cancel.clone();
                 blocking(move || {
                     let fp = crate::fingerprint::fingerprint(
-                        Path::new(&path),
+                        name,
                         m.file_size,
                         m.file_mtime_ms,
                         |offset, len| {
@@ -1316,12 +1324,13 @@ impl Inner {
             if self.interrupted(id, cancel) {
                 return Ok(Outcome::Interrupted);
             }
-            self.initiate(id, fingerprint).await?;
-        } else if m.target.is_none() {
-            // A re-upload into an existing video: its first session comes from upload/resume
-            if !self.enter(id, cancel, UploadState::Initiating)? {
-                return Ok(Outcome::Interrupted);
+            self.update(id, |m| m.ends_hash = Some(fingerprint.hash.clone()))?;
+            if m.video_id.is_none() {
+                self.initiate(id, fingerprint).await?;
             }
+        }
+        if self.snapshot(id)?.target.is_none() {
+            // A re-upload into an existing video: its first session comes from upload/resume
             self.reauthorise(id).await?;
         }
 
@@ -1533,7 +1542,8 @@ impl Inner {
             let url = format!("{}/{named}", endpoint.trim_end_matches('/'));
             // Its own, when the answer to the request that created it was lost. Not a byte was sent to that one
             // yet, and to one without bytes any file can be sent.
-            if self.is_same_file(&m, &named, size)?
+            let file = (size, r.tus_upload_file_name, r.tus_upload_file_hash);
+            if self.is_same_file(&m, &named, file)?
                 || (m.create_sent && self.is_empty(&endpoint, &url).await?)
             {
                 upload_url = Some(url);
@@ -1570,9 +1580,14 @@ impl Inner {
         }
     }
 
-    /// Whether the upload `named` by the server holds bytes of the file of `m`; `size` is that of its file, when
-    /// known. The server compares nothing, and a video can be given another file of the same size.
-    fn is_same_file(&self, m: &UploadManifest, named: &str, size: Option<u64>) -> Result<bool> {
+    /// Whether the upload `named` by the server holds bytes of the file of `m`. The server says what it knows of
+    /// its file (size, name, hash of the ends) and compares nothing: a video can be given another file.
+    fn is_same_file(
+        &self,
+        m: &UploadManifest,
+        named: &str,
+        (size, name, hash): (Option<u64>, Option<String>, Option<String>),
+    ) -> Result<bool> {
         let is_at = |m: &UploadManifest| {
             let url = m.upload_url.as_deref().unwrap_or_default();
             url.rsplit('/').next() == Some(named)
@@ -1580,7 +1595,12 @@ impl Inner {
         if is_at(m) {
             return Ok(true);
         }
-        // An earlier one: known by the content when this device sent it, else by size and name
+        // An earlier one: known by the content, from the server or when this device sent it, else by size and name
+        let hashes = hash.filter(|h| !h.is_empty()).zip(m.ends_hash.clone());
+        let same_ends = hashes.map(|(theirs, ours)| theirs == ours);
+        if same_ends == Some(false) {
+            return Ok(false);
+        }
         let uploads = lock(&self.queue.uploads)?;
         let earlier: Vec<_> = uploads
             .values()
@@ -1590,24 +1610,27 @@ impl Inner {
         if earlier.iter().any(|e| is_at(e)) {
             return Ok(earlier.iter().filter(|e| is_at(e)).all(same));
         }
-        let kept = m
-            .request
-            .reupload_file_name
-            .as_deref()
+        if same_ends == Some(true) {
+            return Ok(true);
+        }
+        let kept = name
+            .filter(|name| !name.is_empty())
+            .or_else(|| m.request.reupload_file_name.clone())
             .filter(|name| !name.is_empty());
-        Ok(size.is_some()
-            && kept.is_some()
-            && m.request.picked_name().as_deref() == kept
-            && earlier.iter().all(same))
+        let same_name = kept
+            .zip(m.request.picked_name())
+            .is_some_and(|(kept, picked)| kept.nfc().eq(picked.nfc()));
+        Ok(size.is_some() && same_name && earlier.iter().all(same))
     }
 
     fn metadata(m: &UploadManifest) -> BTreeMap<String, String> {
         let mut meta = BTreeMap::new();
-        let filename = Path::new(&m.request.file_path)
-            .file_name()
-            .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "video".into());
+        // The same name as in the fingerprint
+        let filename = m.request.picked_name().unwrap_or_else(|| "video".into());
         meta.insert("filename".into(), filename);
+        if let Some(hash) = &m.ends_hash {
+            meta.insert("filehash".into(), hash.clone());
+        }
         meta.insert("filetype".into(), m.request.mime_type.clone());
         meta.insert("title".into(), m.request.title.clone());
         if let Some(s) = &m.tus_session_id {
