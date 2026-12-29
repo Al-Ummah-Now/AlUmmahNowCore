@@ -498,6 +498,80 @@ async fn lost_answer_to_the_last_piece_is_not_a_failure() {
 
 // --- What the engine does beside not failing ---
 
+/// Another account is chosen and the first one again at once, while the answer to a request of the
+/// first engine is still out: the queue opens, and what that answer says is not lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn reopened_at_once_while_an_answer_is_out() {
+    for state in [UploadState::Initiating, UploadState::Completing] {
+        let host = Host::new(true, 0, Duration::from_millis(700));
+        let url = host.serve().await;
+        let rig = Rig::at(&url, host, cfg());
+        let len = 100 * KIB;
+        let id = rig.add("a.mp4", len);
+        rig.engine.start();
+        rig.until("the request", Duration::from_secs(20), || {
+            rig.get(&id).state == state
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let old = rig.engine.clone();
+        old.shutdown();
+        let engine = Rig::open(&url, rig.dir.path(), &rig.tokens, &rig.net, cfg());
+        let seen = Arc::new(Seen::default());
+        engine.add_listener(seen.clone());
+        let rig = Rig { engine, seen, ..rig };
+        assert_eq!(rig.engine.list().unwrap().len(), 1);
+        rig.engine.start();
+        // Shutting the old one down again does not touch the new one
+        old.shutdown();
+        // Still one engine at a time
+        let second = UploadEngine::open(
+            api(&url, rig.tokens.clone()),
+            rig.dir.path().join("q"),
+            "u1",
+            cfg(),
+        );
+        assert!(matches!(second, Err(Error::Conflict { .. })));
+        old.stopped().await;
+        assert!(rig.get(&id).video_id.is_some(), "the late answer is kept");
+        rig.done(&id, Duration::from_secs(20)).await;
+        assert!(rig.seen.states.lock().unwrap().contains(&UploadState::Done));
+        assert_eq!(rig.host.initiates.load(Ordering::SeqCst), 1);
+        assert_eq!(rig.host.completes.load(Ordering::SeqCst), 1);
+        rig.check_stored(len);
+    }
+}
+
+/// Opened again and again while it sends: every time at once, and always the same upload.
+#[tokio::test(flavor = "multi_thread")]
+async fn reopened_many_times_while_it_sends() {
+    let host = Host::new(true, kbit(8000), Duration::from_millis(5));
+    let url = host.serve().await;
+    let mut rig = Rig::at(&url, host, cfg());
+    let len = 2 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    for turn in 0..30 {
+        rig.engine.start();
+        tokio::time::sleep(Duration::from_millis(turn * 3)).await;
+        rig.engine.shutdown();
+        rig.engine = Rig::open(&url, rig.dir.path(), &rig.tokens, &rig.net, cfg());
+    }
+    rig.engine.start();
+    rig.done(&id, Duration::from_secs(30)).await;
+    assert_eq!(rig.host.initiates.load(Ordering::SeqCst), 1);
+    assert_eq!(rig.host.completes.load(Ordering::SeqCst), 1);
+    rig.check_stored(len);
+    // Once it is shut down and idle, the store is free for another process
+    rig.engine.shutdown();
+    rig.engine.stopped().await;
+    let lock = std::fs::read_dir(rig.dir.path().join("q"))
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .find(|f| f.extension().is_some_and(|e| e == "lock"))
+        .unwrap();
+    aun_common::lock::StoreLock::acquire(lock).unwrap();
+}
+
 /// The app is closed by the system in the middle and opened again: the same upload goes on.
 #[tokio::test(flavor = "multi_thread")]
 async fn killed_and_reopened_goes_on_from_the_saved_place() {

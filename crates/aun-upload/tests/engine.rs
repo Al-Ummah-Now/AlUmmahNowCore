@@ -1759,17 +1759,14 @@ fn cancel(engine: &UploadEngine, id: &str) {
     }
 }
 
-/// Shuts the engine down, waits until its last run has ended (it holds the store until then) and
-/// returns the engine a restarted app would have.
+/// Shuts the engine down, waits until its last run has ended and returns the engine a restarted app
+/// would have.
 async fn restart(engine: &UploadEngine, server: &MockServer, store: &std::path::Path) -> UploadEngine {
     engine.shutdown();
-    for _ in 0..400 {
-        if let Ok(engine) = UploadEngine::open(api(server), store, "u1", cfg()) {
-            return engine;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
-    panic!("the run never ended");
+    tokio::time::timeout(Duration::from_secs(10), engine.stopped())
+        .await
+        .expect("the run never ended");
+    UploadEngine::open(api(server), store, "u1", cfg()).unwrap()
 }
 
 fn state(engine: &UploadEngine, id: &str) -> UploadState {
