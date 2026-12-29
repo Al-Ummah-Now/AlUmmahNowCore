@@ -18000,6 +18000,16 @@ public struct UploadRequest: Equatable, Hashable {
      * uploading again) instead of creating a new one. The video keeps its metadata.
      */
     public var reuploadVideoId: String?
+    /**
+     * The name of the file the person picked, when `file_path` is a copy with another name.
+     */
+    public var fileName: String?
+    /**
+     * The original file name the server kept for the video of `reupload_video_id`. A file goes on in the
+     * earlier upload only when it is known to be the same one: by the content hash this device kept, else by
+     * its size and this name. Any other starts from 0 in the same video.
+     */
+    public var reuploadFileName: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -18028,7 +18038,15 @@ public struct UploadRequest: Equatable, Hashable {
         /**
          * Upload this file again into this existing video (a failed one, or one that needs
          * uploading again) instead of creating a new one. The video keeps its metadata.
-         */reuploadVideoId: String? = nil) {
+         */reuploadVideoId: String? = nil, 
+        /**
+         * The name of the file the person picked, when `file_path` is a copy with another name.
+         */fileName: String? = nil, 
+        /**
+         * The original file name the server kept for the video of `reupload_video_id`. A file goes on in the
+         * earlier upload only when it is known to be the same one: by the content hash this device kept, else by
+         * its size and this name. Any other starts from 0 in the same video.
+         */reuploadFileName: String? = nil) {
         self.filePath = filePath
         self.title = title
         self.description = description
@@ -18043,6 +18061,8 @@ public struct UploadRequest: Equatable, Hashable {
         self.visibility = visibility
         self.isDraft = isDraft
         self.reuploadVideoId = reuploadVideoId
+        self.fileName = fileName
+        self.reuploadFileName = reuploadFileName
     }
 
     
@@ -18074,7 +18094,9 @@ public struct FfiConverterTypeUploadRequest: FfiConverterRustBuffer {
                 priority: FfiConverterInt32.read(from: &buf), 
                 visibility: FfiConverterOptionTypeVisibility.read(from: &buf), 
                 isDraft: FfiConverterBool.read(from: &buf), 
-                reuploadVideoId: FfiConverterOptionString.read(from: &buf)
+                reuploadVideoId: FfiConverterOptionString.read(from: &buf), 
+                fileName: FfiConverterOptionString.read(from: &buf), 
+                reuploadFileName: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -18093,6 +18115,8 @@ public struct FfiConverterTypeUploadRequest: FfiConverterRustBuffer {
         FfiConverterOptionTypeVisibility.write(value.visibility, into: &buf)
         FfiConverterBool.write(value.isDraft, into: &buf)
         FfiConverterOptionString.write(value.reuploadVideoId, into: &buf)
+        FfiConverterOptionString.write(value.fileName, into: &buf)
+        FfiConverterOptionString.write(value.reuploadFileName, into: &buf)
     }
 }
 

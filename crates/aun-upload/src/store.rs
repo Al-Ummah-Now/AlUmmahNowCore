@@ -32,6 +32,13 @@ pub struct UploadRequest {
     /// `upload/resume/{id}`, not `upload/initiate`, and the video keeps its metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reupload_video_id: Option<String>,
+    /// The name of the file the person picked, when `file_path` is a copy with another name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    /// The file name the server kept for the video of `reupload_video_id`. Without the content hash of the earlier
+    /// upload, only a file of the same size and this name goes on in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reupload_file_name: Option<String>,
     pub tags: Option<String>,
     pub category: Option<String>,
     /// Localised titles/descriptions, e.g. `{"ar": "…", "en": "…"}`.
@@ -62,6 +69,17 @@ pub enum UploadState {
     Done,
     Failed,
     Cancelled,
+}
+
+impl UploadRequest {
+    /// The name of the picked file.
+    pub(crate) fn picked_name(&self) -> Option<String> {
+        self.file_name.clone().or_else(|| name_of(&self.file_path))
+    }
+}
+
+pub(crate) fn name_of(path: &str) -> Option<String> {
+    Some(Path::new(path).file_name()?.to_string_lossy().into_owned())
 }
 
 impl UploadState {
@@ -352,6 +370,8 @@ mod tests {
                 visibility: None,
                 is_draft: false,
                 reupload_video_id: None,
+                file_name: None,
+                reupload_file_name: None,
                 tags: None,
                 category: None,
                 title_localized: BTreeMap::new(),

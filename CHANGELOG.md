@@ -7,6 +7,27 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.31] - 2026-12-29
+
+### Fixed
+
+- A file uploaded again into a video never goes on in the earlier upload of another file. Before, the same size was
+  enough, and the video could end up as a mix of both files. An upload still goes on in the one it created itself.
+  The earlier one of the video is used only when it is known to be of the same file: by size and content hash when
+  this device still has them, else by size and original file name. Any other file starts from 0 in the same video.
+- `choose_file` with `compute_checksum` off compared the size only once bytes were sent. It compares the name too.
+
+### Added
+
+- `UploadRequest.file_name` (default `None`): the name of the picked file, for apps that upload a copy with another
+  name.
+- `UploadRequest.reupload_file_name` (default `None`): the original file name the server kept for the video of
+  `reupload_video_id`. Without it, and without the hash on this device, the file starts from 0.
+
+### Changed
+
+- Rust `aun_upload::UploadRequest` struct literals now require both fields.
+
 ## [0.4.0-rc.30] - 2026-12-29
 
 ### Fixed
