@@ -27,7 +27,7 @@ use crate::line::{Line, MAX_PIECE, MIN_PIECE, TimeLeft};
 use crate::source::{PIECE, UploadSource, UploadSourceOpener, read_piece, sha256_source};
 use crate::store::{
     ManifestStore, SOURCE_CHANGED, UploadManifest, UploadRequest, UploadSourceKind, UploadState, WaitingFor,
-    file_identity, sha256_file,
+    file_identity, name_of, sha256_file,
 };
 use crate::throttle::Throttle;
 use crate::tus::{TusClient, TusTarget};
@@ -546,11 +546,12 @@ impl UploadEngine {
         let path = std::path::PathBuf::from(file_path);
         let mtime = blocking(move || {
             let (size, mtime) = file_identity(&path)?;
-            // Hashed before the first byte goes out: without a hash the server has nothing yet
             let same = size == m.file_size
                 && match &m.sha256 {
                     Some(hash) => sha256_file(&path)? == *hash,
-                    None => true,
+                    // Hashed before the first byte goes out, unless that is turned off
+                    None if m.upload_url.is_none() && !m.create_sent => true,
+                    None => name_of(&path.to_string_lossy()) == m.request.picked_name(),
                 };
             same.then_some(mtime).ok_or_else(OpenSource::changed)
         })
@@ -561,6 +562,9 @@ impl UploadEngine {
             }
             m.source = UploadSourceKind::Path;
             m.request.file_path = file_path.to_owned();
+            if m.sha256.is_none() {
+                m.request.file_name = None; // may be another file: the old name says nothing about it
+            }
             m.file_mtime_ms = mtime;
             m.state = UploadState::Queued;
             m.refusals = 0;
@@ -1493,9 +1497,9 @@ impl Inner {
     }
 
     /// The proxy answered 404/410 (its session or upload is gone): ask `upload/resume` for a new
-    /// proxy session. When the server still holds the earlier upload of this same file, continue
-    /// it at `{tus}/{tusUploadId}` from the server's offset; otherwise create a new upload with the
-    /// new session. Every request goes through the proxy with the bearer token.
+    /// proxy session. When the server still holds an upload of this same file ([`Self::is_same_file`]),
+    /// continue it at `{tus}/{tusUploadId}` from the server's offset; otherwise create a new upload with
+    /// the new session. Every request goes through the proxy with the bearer token.
     async fn reauthorise(&self, id: &str) -> Result<()> {
         let m = self.snapshot(id)?;
         let video_id = m
@@ -1520,16 +1524,21 @@ impl Inner {
             });
         }
         let endpoint = self.tus_endpoint();
-        let same_file = r
-            .tus_upload_file_size
-            .is_none_or(|size| size as u64 == m.file_size);
-        let upload_url = match r.tus_upload_id.filter(|u| same_file && !u.is_empty()) {
-            Some(u) => {
-                let encoded = aun_api::client::encode_path(&u)?;
-                Some(format!("{}/{}", endpoint.trim_end_matches('/'), encoded))
+        let size = r.tus_upload_file_size.map(|size| size as u64);
+        let mut upload_url = None;
+        if let Some(named) = r.tus_upload_id.filter(|u| !u.is_empty())
+            && size.is_none_or(|size| size == m.file_size)
+        {
+            let named = aun_api::client::encode_path(&named)?;
+            let url = format!("{}/{named}", endpoint.trim_end_matches('/'));
+            // Its own, when the answer to the request that created it was lost. Not a byte was sent to that one
+            // yet, and to one without bytes any file can be sent.
+            if self.is_same_file(&m, &named, size)?
+                || (m.create_sent && self.is_empty(&endpoint, &url).await?)
+            {
+                upload_url = Some(url);
             }
-            None => None,
-        };
+        }
         let chunk = self.chunk_size(r.chunk_size as u64);
         let least = r.min_chunk_size.unwrap_or(0.0) as u64;
         self.update(id, |m| {
@@ -1546,6 +1555,50 @@ impl Inner {
         })?;
         self.asked_finish_by(id, self.cfg().finish_by_check);
         Ok(())
+    }
+
+    async fn is_empty(&self, endpoint: &str, upload_url: &str) -> Result<bool> {
+        let target = TusTarget::Proxy {
+            endpoint: endpoint.to_owned(),
+        };
+        let link = self.link()?;
+        let bearer = link.api.bearer().await;
+        match link.tus.offset(&target, bearer.as_deref(), upload_url).await {
+            Ok(offset) => Ok(offset == 0),
+            Err(Error::NotFound { .. } | Error::Http { status: 410, .. }) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Whether the upload `named` by the server holds bytes of the file of `m`; `size` is that of its file, when
+    /// known. The server compares nothing, and a video can be given another file of the same size.
+    fn is_same_file(&self, m: &UploadManifest, named: &str, size: Option<u64>) -> Result<bool> {
+        let is_at = |m: &UploadManifest| {
+            let url = m.upload_url.as_deref().unwrap_or_default();
+            url.rsplit('/').next() == Some(named)
+        };
+        if is_at(m) {
+            return Ok(true);
+        }
+        // An earlier one: known by the content when this device sent it, else by size and name
+        let uploads = lock(&self.queue.uploads)?;
+        let earlier: Vec<_> = uploads
+            .values()
+            .filter(|e| e.id != m.id && e.video_id == m.video_id && e.sha256.is_some())
+            .collect();
+        let same = |e: &&UploadManifest| e.file_size == m.file_size && e.sha256 == m.sha256;
+        if earlier.iter().any(|e| is_at(e)) {
+            return Ok(earlier.iter().filter(|e| is_at(e)).all(same));
+        }
+        let kept = m
+            .request
+            .reupload_file_name
+            .as_deref()
+            .filter(|name| !name.is_empty());
+        Ok(size.is_some()
+            && kept.is_some()
+            && m.request.picked_name().as_deref() == kept
+            && earlier.iter().all(same))
     }
 
     fn metadata(m: &UploadManifest) -> BTreeMap<String, String> {

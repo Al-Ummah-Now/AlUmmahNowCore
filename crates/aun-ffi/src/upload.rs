@@ -99,6 +99,14 @@ pub struct UploadRequest {
     /// uploading again) instead of creating a new one. The video keeps its metadata.
     #[uniffi(default = None)]
     pub reupload_video_id: Option<String>,
+    /// The name of the file the person picked, when `file_path` is a copy with another name.
+    #[uniffi(default = None)]
+    pub file_name: Option<String>,
+    /// The original file name the server kept for the video of `reupload_video_id`. A file goes on in the
+    /// earlier upload only when it is known to be the same one: by the content hash this device kept, else by
+    /// its size and this name. Any other starts from 0 in the same video.
+    #[uniffi(default = None)]
+    pub reupload_file_name: Option<String>,
 }
 
 impl UploadRequest {
@@ -122,6 +130,8 @@ impl UploadRequest {
             visibility: self.visibility.map(Into::into),
             is_draft: self.is_draft,
             reupload_video_id: self.reupload_video_id,
+            file_name: self.file_name,
+            reupload_file_name: self.reupload_file_name,
             tags: self.tags,
             category: self.category,
             title_localized: self.title_localized.into_iter().collect(),
@@ -637,6 +647,8 @@ mod tests {
                 visibility: value,
                 is_draft: value == Some(Visibility::Private),
                 reupload_video_id: value.map(|_| "v-failed".into()),
+                file_name: value.map(|_| "picked.mp4".into()),
+                reupload_file_name: value.map(|_| "kept.mp4".into()),
             };
             let mut bytes = Vec::new();
             <UploadRequest as Lower<crate::UniFfiTag>>::write(request, &mut bytes);
@@ -654,6 +666,13 @@ mod tests {
                 core.as_ref()
                     .and_then(|request| request.reupload_video_id.clone()),
                 value.map(|_| "v-failed".to_owned())
+            );
+            assert_eq!(
+                core.as_ref().map(|request| (
+                    request.file_name.as_deref(),
+                    request.reupload_file_name.as_deref()
+                )),
+                Some((value.map(|_| "picked.mp4"), value.map(|_| "kept.mp4")))
             );
             assert_eq!(core.and_then(|request| request.is_public), Some(true));
         }

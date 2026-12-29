@@ -182,6 +182,8 @@ impl Rig {
                 visibility: None,
                 is_draft: false,
                 reupload_video_id: None,
+                file_name: None,
+                reupload_file_name: None,
                 tags: None,
                 category: None,
                 title_localized: Default::default(),
