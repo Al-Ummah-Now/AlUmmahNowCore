@@ -7,6 +7,18 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.32] - 2026-12-29
+
+### Fixed
+
+- A video that another upload finished meanwhile ends as `Done`. Before, the server refused the next piece (409), its
+  offset stayed at an old place, the same piece was sent again a few times and the upload failed. A 409 that names no
+  offset is now followed by asking `upload/resume`: when that says the video is finished, nothing more is sent. It is
+  completed only when our own bytes finished it, so the size of another file is not saved over the right one. The same
+  holds for an upload that is gone (404 or 410).
+- `409 job_in_progress` (the server is still busy with the video) is waited for. It counted as a refusal, and an upload
+  could fail with all its bytes on the server.
+
 ## [0.4.0-rc.31] - 2026-12-29
 
 ### Fixed

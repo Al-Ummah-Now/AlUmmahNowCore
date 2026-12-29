@@ -2005,7 +2005,7 @@ async fn reupload_whose_earlier_upload_is_lost_starts_a_new_one_in_the_same_vide
 }
 
 #[tokio::test]
-async fn finished_video_during_reauthorise_fails_without_retrying() {
+async fn video_finished_by_another_upload_ends_when_its_own_is_gone() {
     let server = MockServer::start().await;
     mount_api(&server, 1).await;
     Mock::given(method("POST"))
@@ -2031,10 +2031,180 @@ async fn finished_video_during_reauthorise_fails_without_retrying() {
     let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
     let id = engine.enqueue(request(&file)).unwrap();
     engine.start();
-    let m = wait_for(&engine, &id, UploadState::Failed).await;
-    assert_eq!(m.last_error_code.as_deref(), Some("completed"));
-    assert_eq!(m.attempts, 0);
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!((m.attempts, m.last_error), (0, None));
+    assert_eq!(requests(&server, "POST", "/api/videos/upload/complete").await, 0);
+    engine.shutdown();
+}
+
+async fn requests(server: &MockServer, verb: &str, at: &str) -> usize {
+    let all = server.received_requests().await.unwrap();
+    all.iter()
+        .filter(|r| r.method.as_str() == verb && r.url.path() == at)
+        .count()
+}
+
+/// The server closed the video's upload: `409 "Upload already completed"`, which has no code and no offset.
+fn closed() -> ResponseTemplate {
+    ResponseTemplate::new(409).set_body_json(json!({"error": "Upload already completed"}))
+}
+
+async fn mount_finished(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/api/videos/upload/resume/v1"))
+        .respond_with(ResponseTemplate::new(409).set_body_json(
+            json!({"success": false, "completed": true, "error": "Upload has already been completed."}),
+        ))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+/// Another upload finishes the same video: pieces and new uploads are refused, while HEAD keeps giving an old place.
+#[tokio::test]
+async fn video_finished_by_another_upload_ends_as_done() {
+    for creates in [true, false] {
+        let server = MockServer::start().await;
+        mount_api(&server, 1).await;
+        mount_finished(&server).await;
+        let create = if creates {
+            ResponseTemplate::new(201).insert_header("Location", "/api/videos/tus/s1")
+        } else {
+            closed()
+        };
+        Mock::given(method("POST"))
+            .and(path("/api/videos/tus"))
+            .respond_with(create)
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("HEAD"))
+            .respond_with(ResponseTemplate::new(200).insert_header("Upload-Offset", "0"))
+            .mount(&server)
+            .await;
+        Mock::given(method("PATCH"))
+            .respond_with(closed())
+            .expect(u64::from(creates))
+            .mount(&server)
+            .await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = video(dir.path(), "a.mp4", 64 * KIB);
+        let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+        let id = engine.enqueue(request(&file)).unwrap();
+        engine.start();
+        let m = wait_for(&engine, &id, UploadState::Done).await;
+        assert_eq!((m.offset, m.last_error), (m.file_size, None));
+        // Completing would save this file's size over that of the one the video has
+        assert_eq!(requests(&server, "POST", "/api/videos/upload/complete").await, 0);
+        engine.shutdown();
+    }
+}
+
+/// The last piece arrived and its answer was lost; sent again, it is refused. These are our bytes: they are completed.
+#[tokio::test]
+async fn own_last_piece_refused_the_second_time_is_completed() {
+    let server = MockServer::start().await;
+    mount_api(&server, 1).await;
+    mount_finished(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/api/videos/tus"))
+        .respond_with(ResponseTemplate::new(201).insert_header("Location", "/api/videos/tus/s1"))
+        .mount(&server)
+        .await;
+    Mock::given(method("HEAD"))
+        .respond_with(ResponseTemplate::new(200).insert_header("Upload-Offset", "0"))
+        .mount(&server)
+        .await;
+    // As a proxy in between answers for a server whose answer it lost
+    Mock::given(method("PATCH"))
+        .respond_with(ResponseTemplate::new(502))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PATCH"))
+        .respond_with(closed())
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 64 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!(requests(&server, "PATCH", "/api/videos/tus/s1").await, 2);
+    assert_eq!(requests(&server, "POST", "/api/videos/upload/complete").await, 1);
+    engine.shutdown();
+}
+
+/// A 409 that names where the server's bytes end is only that: no new session is asked for.
+#[tokio::test]
+async fn refused_piece_goes_on_from_the_place_the_server_names() {
+    let server = MockServer::start().await;
+    let tus = Arc::new(TusState::default());
+    mount_api(&server, 1).await;
+    Mock::given(path_regex("^/api/videos/upload/resume/"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let file_size = 300 * KIB;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", file_size);
+    let begun = std::fs::read(&file).unwrap()[..100].to_vec();
+    let there = tus.clone();
+    Mock::given(method("PATCH"))
+        .respond_with(move |_: &Request| {
+            there.bytes.lock().unwrap().clone_from(&begun);
+            there.offset.store(100, Ordering::SeqCst);
+            ResponseTemplate::new(409).insert_header("Upload-Offset", "100")
+        })
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    mount_proxy(&server, tus.clone()).await;
+
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!(*tus.bytes.lock().unwrap(), std::fs::read(&file).unwrap());
+    engine.shutdown();
+}
+
+/// `job_in_progress` passes by itself, also when that takes longer than a refusal is tried again.
+#[tokio::test]
+async fn busy_video_is_waited_for() {
+    let server = MockServer::start().await;
+    let tus = Arc::new(TusState::default());
+    let mut cfg = cfg();
+    cfg.max_attempts = 2;
+    cfg.retry_base = Duration::from_millis(5);
+    for (verb, at) in [
+        ("POST", "/api/videos/upload/initiate"),
+        ("POST", "/api/videos/upload/complete"),
+    ] {
+        Mock::given(method(verb))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(409).set_body_json(
+                json!({"success": false, "code": "job_in_progress", "error": "busy", "message": "busy"}),
+            ))
+            .up_to_n_times(4)
+            .expect(4)
+            .mount(&server)
+            .await;
+    }
+    mount_api(&server, 1).await;
+    mount_proxy(&server, tus.clone()).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "a.mp4", 64 * KIB);
+    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg).unwrap();
+    let id = engine.enqueue(request(&file)).unwrap();
+    engine.start();
+    let m = wait_for(&engine, &id, UploadState::Done).await;
+    assert_eq!(m.refusals, 0);
     engine.shutdown();
 }
 

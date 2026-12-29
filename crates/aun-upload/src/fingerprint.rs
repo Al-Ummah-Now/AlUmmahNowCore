@@ -56,7 +56,6 @@ pub(crate) fn fingerprint(
     })
 }
 
-/// Initiates a server batch with one local path per video, in body order.
 fn fingerprint_of(
     path: &Path,
     size: u64,
@@ -81,6 +80,7 @@ pub(crate) fn ends_hash(path: &Path, size: u64) -> Result<String> {
     Ok(fingerprint_of(path, size, 0)?.hash)
 }
 
+/// Initiates a server batch with one local path per video, in body order.
 /// File sizes and fingerprints come from the local files. Other upload metadata comes from the body.
 pub async fn initiate_batch(
     api: &ApiClient,
