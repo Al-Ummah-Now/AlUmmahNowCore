@@ -206,9 +206,16 @@ impl Host {
             let takes = patch && known && offset == self.len();
             let answer = {
                 let _receiving = patch.then(|| Receiving::new(self));
-                self.body(&mut stream, rest, length, patch.then_some(begun), takes)
+                let taken = self
+                    .body(
+                        &mut stream,
+                        rest,
+                        length,
+                        patch.then_some(begun),
+                        takes.then_some(offset),
+                    )
                     .await?;
-                if patch && known && !takes {
+                if patch && known && !taken {
                     Self::answer(409, &[("Upload-Offset", self.len().to_string())], "{}")
                 } else if known {
                     self.handle(&method, &path, number("upload-length"))
@@ -240,14 +247,16 @@ impl Host {
         }
     }
 
+    /// Whether the piece was taken. Two may come for the same place (one of them from a client that has
+    /// gone): the offset is compared again with every write, as a server does, and one of them loses.
     async fn body(
         &self,
         stream: &mut TcpStream,
         rest: Vec<u8>,
         length: u64,
         patch: Option<usize>,
-        takes: bool,
-    ) -> std::io::Result<()> {
+        takes: Option<u64>,
+    ) -> std::io::Result<bool> {
         if patch.is_some() {
             // Time between pieces is lost for good: the line does not make up for it
             let mut next = self.next_free.lock().unwrap();
@@ -256,6 +265,7 @@ impl Host {
         }
         let mut left = length as usize;
         let mut piece = Vec::new();
+        let mut at = takes; // where the next byte goes; none once it is not taken
         let mut part = rest;
         loop {
             part.truncate(left);
@@ -267,9 +277,11 @@ impl Host {
                     return Err(std::io::ErrorKind::ConnectionAborted.into());
                 }
                 self.crossed.fetch_add(part.len() as u64, Ordering::SeqCst);
-                if takes && self.keeps_partial {
+                at = at.filter(|at| !self.keeps_partial || *at == stored.len() as u64);
+                if let Some(at) = at.as_mut().filter(|_| self.keeps_partial) {
                     stored.extend_from_slice(&part);
-                } else if takes {
+                    *at += part.len() as u64;
+                } else {
                     piece.extend_from_slice(&part);
                 }
             }
@@ -284,11 +296,15 @@ impl Host {
             }
             part.truncate(n);
         }
-        if takes {
-            self.stored.lock().unwrap().extend_from_slice(&piece);
+        let mut stored = self.stored.lock().unwrap();
+        let taken = at.is_some_and(|at| at == stored.len() as u64);
+        if taken {
+            if !self.keeps_partial {
+                stored.extend_from_slice(&piece);
+            }
             self.pieces.lock().unwrap().push(length);
         }
-        Ok(())
+        Ok(taken)
     }
 
     fn handle(&self, method: &str, path: &str, length: Option<u64>) -> String {

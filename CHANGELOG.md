@@ -16,9 +16,15 @@ FFI; such changes are listed under **Breaking**.
   stays up, from 64 KiB (before: 256 KiB). On a line that became steady the pieces grow again within minutes.
 - How long the line stays up is kept for each account and server. An upload that goes on after an app start, or on
   another network, does not learn it again by losing pieces.
+- The next upload engine of an account opens right after `shutdown()` of the last one, also while the answer to a
+  request is still out. Before, it failed with `Conflict` ("is the app already running?") until then, for example
+  when another account was chosen and the first one again. Both work on the same queue meanwhile: what the late
+  answer says is kept, and no upload runs twice.
 
 ### Added
 
+- `UploadEngine.stopped()`: returns once no request of the engine is out any more. An app that took the `Conflict` for
+  that sign calls it after `shutdown()` instead.
 - The server names the smallest piece it wants: `minChunkSize`, optional, in the upload session.
 
 ## [0.4.0-rc.28] - 2026-12-28

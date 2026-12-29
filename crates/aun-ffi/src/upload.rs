@@ -528,9 +528,16 @@ impl UploadEngine {
         self.inner.network_changed();
     }
 
-    /// Stops transfers (they resume next time an engine is created for this store).
+    /// Stops transfers (they resume next time an engine is created for this store). Returns at once, and
+    /// the next engine can be created right away.
     pub fn shutdown(&self) {
         self.inner.shutdown();
+    }
+
+    /// Returns once no request of this engine's transfers is out any more. Call it after `shutdown`
+    /// before something that must not meet a late answer, such as deleting the account.
+    pub async fn stopped(&self) {
+        self.inner.stopped().await;
     }
 
     /// Desktop only: queue new video files that appear in `dir`, using `template` for the

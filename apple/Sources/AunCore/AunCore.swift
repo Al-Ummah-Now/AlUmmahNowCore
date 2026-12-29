@@ -7607,9 +7607,16 @@ public protocol UploadEngineProtocol: AnyObject, Sendable {
     func setWifiOnly(wifiOnly: Bool) 
     
     /**
-     * Stops transfers (they resume next time an engine is created for this store).
+     * Stops transfers (they resume next time an engine is created for this store). Returns at once, and
+     * the next engine can be created right away.
      */
     func shutdown() 
+    
+    /**
+     * Returns once no request of this engine's transfers is out any more. Call it after `shutdown`
+     * before something that must not meet a late answer, such as deleting the account.
+     */
+    func stopped() async 
     
     /**
      * Desktop only: queue new video files that appear in `dir`, using `template` for the
@@ -7959,13 +7966,36 @@ open func setWifiOnly(wifiOnly: Bool)  {try! rustCall() {
 }
     
     /**
-     * Stops transfers (they resume next time an engine is created for this store).
+     * Stops transfers (they resume next time an engine is created for this store). Returns at once, and
+     * the next engine can be created right away.
      */
 open func shutdown()  {try! rustCall() {
     uniffi_aun_core_fn_method_uploadengine_shutdown(
             self.uniffiCloneHandle(),$0
     )
 }
+}
+    
+    /**
+     * Returns once no request of this engine's transfers is out any more. Call it after `shutdown`
+     * before something that must not meet a late answer, such as deleting the account.
+     */
+open func stopped()async   {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_aun_core_fn_method_uploadengine_stopped(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_aun_core_rust_future_poll_void,
+            completeFunc: ffi_aun_core_rust_future_complete_void,
+            freeFunc: ffi_aun_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: nil
+            
+        )
 }
     
     /**
@@ -27714,7 +27744,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aun_core_checksum_method_uploadengine_set_wifi_only() != 25378) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aun_core_checksum_method_uploadengine_shutdown() != 30920) {
+    if (uniffi_aun_core_checksum_method_uploadengine_shutdown() != 16451) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aun_core_checksum_method_uploadengine_stopped() != 65114) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aun_core_checksum_method_uploadengine_watch_folder() != 13969) {

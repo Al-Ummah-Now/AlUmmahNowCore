@@ -12,9 +12,9 @@
 //! On a slow line one upload runs at a time.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use aun_api::ApiClient;
@@ -150,23 +150,64 @@ struct Inner {
     network: Mutex<CancellationToken>,
     /// The network allowed uploading when it was last looked at.
     could_run: AtomicBool,
-    store: ManifestStore,
-    /// Held while the engine is open, so a second process cannot resume this account's uploads
-    /// at the same time. Released when the engine is dropped, or after `shutdown()` once the last
-    /// transfer has unwound, so the app can reopen the store in the same process.
-    store_lock: Mutex<Option<StoreLock>>,
+    queue: Arc<Queue>,
     account_id: String,
     cfg: Mutex<UploadConfig>,
     throttle: Arc<Throttle>,
     connectivity: Arc<dyn Connectivity>,
     clock: Arc<dyn Clock>,
     source_opener: Mutex<Option<Arc<dyn UploadSourceOpener>>>,
-    uploads: Mutex<BTreeMap<String, UploadManifest>>,
-    running: Mutex<HashMap<String, CancellationToken>>,
+    /// How many transfers of this engine have not ended.
+    runs: tokio::sync::watch::Sender<usize>,
     listeners: Arc<Mutex<Vec<Arc<dyn UploadListener>>>>,
     wake: tokio::sync::Notify,
     started: AtomicBool,
     shutdown: CancellationToken,
+}
+
+/// The uploads of one account in one folder. An engine that was shut down may still wait for the answer to a
+/// request; the app can open the next engine meanwhile. Both then work on the same queue, so what the answer
+/// says is kept, no upload runs twice and the manifests have one writer.
+struct Queue {
+    store: ManifestStore,
+    /// Held while an engine is open, so a second process cannot resume this account's uploads at the same
+    /// time. Released when the queue is dropped, or once the newest engine is shut down and no transfer
+    /// is left.
+    store_lock: Mutex<Option<StoreLock>>,
+    /// Locked before `uploads` where both are needed.
+    running: Mutex<HashMap<String, CancellationToken>>,
+    uploads: Mutex<BTreeMap<String, UploadManifest>>,
+    /// The newest engine. Changed with `running` locked.
+    engine: Mutex<Weak<Inner>>,
+}
+
+/// The queues of this process, by the path of their lock.
+static QUEUES: Mutex<BTreeMap<PathBuf, Weak<Queue>>> = Mutex::new(BTreeMap::new());
+
+impl Queue {
+    /// The engine that works on it now; none once that was shut down or dropped.
+    fn engine(&self) -> Option<Arc<Inner>> {
+        let engine = self.engine.lock().ok()?.upgrade()?;
+        (!engine.shutdown.is_cancelled()).then_some(engine)
+    }
+
+    /// Lets another process open the store. Called with `running` locked.
+    fn release_if_idle(&self, running: &HashMap<String, CancellationToken>) {
+        if running.is_empty()
+            && self.engine().is_none()
+            && let Ok(mut l) = self.store_lock.lock()
+        {
+            l.take();
+        }
+    }
+
+    /// Whether the next engine can go on with it: transfers of one that was shut down have not ended.
+    fn is_left(&self, lock_path: &Path) -> bool {
+        self.engine().is_none()
+            && self.store_lock.lock().is_ok_and(|l| l.is_some())
+            // Gone when the app deleted the account's folder: that queue is over
+            && lock_path.exists()
+    }
 }
 
 /// The engine. Cheap to clone.
@@ -236,14 +277,44 @@ impl UploadEngine {
         }
         cfg.max_parallel = cfg.max_parallel.clamp(1, MAX_PARALLEL);
         let store = ManifestStore::open(store_dir.as_ref())?;
-        // Lock before loading: a second engine for the same account and directory (another
-        // process, or a second open in this one) would resume the same TUS uploads.
-        let store_lock = StoreLock::acquire(store.lock_path(&account_id))?;
-        let mut uploads = BTreeMap::new();
-        for mut m in store.load_all()? {
-            if m.account_id != account_id {
-                continue;
+        let link = Link::new(&api, &cfg)?;
+        let mut line = Line::new(cfg.piece_time, cfg.slow_below, cfg.tell_slow_after);
+        line.remember(store.uptime(&account_id, &api.config().base_url));
+        let throttle = Arc::new(Throttle::new(cfg.bandwidth_bytes_per_sec));
+        let lock_path = store.lock_path(&account_id);
+        let key = std::fs::canonicalize(store_dir.as_ref())?.join(lock_path.file_name().unwrap_or_default());
+
+        // Held to the end: of two that open at once, one gets the queue and the other the conflict
+        let mut queues = lock(&QUEUES)?;
+        queues.retain(|_, q| q.strong_count() > 0);
+        let known = queues.get(&key).and_then(Weak::upgrade);
+        let mut left = match &known {
+            Some(q) => Some((q, lock(&q.running)?)),
+            None => None,
+        };
+        left.take_if(|(q, _)| !q.is_left(&lock_path));
+        let queue = match &left {
+            Some((q, _)) => Arc::clone(q),
+            None => {
+                // Lock before loading: a second engine for the same account and directory (another
+                // process, or a second open in this one) would resume the same TUS uploads.
+                let store_lock = StoreLock::acquire(lock_path)?;
+                let uploads = store.load_all()?.into_iter();
+                Arc::new(Queue {
+                    store,
+                    store_lock: Mutex::new(Some(store_lock)),
+                    running: Mutex::default(),
+                    uploads: Mutex::new(
+                        uploads
+                            .filter(|m| m.account_id == account_id)
+                            .map(|m| (m.id.clone(), m))
+                            .collect(),
+                    ),
+                    engine: Mutex::default(),
+                })
             }
+        };
+        for m in lock(&queue.uploads)?.values_mut() {
             if matches!(
                 m.state,
                 UploadState::Hashing
@@ -258,39 +329,34 @@ impl UploadEngine {
                 if m.waiting_for != Some(WaitingFor::Server) {
                     m.end_wait();
                 }
-                store.save(&m)?;
+                queue.store.save(m)?;
             }
-            uploads.insert(m.id.clone(), m);
         }
-        let link = Link::new(&api, &cfg)?;
-        let mut line = Line::new(cfg.piece_time, cfg.slow_below, cfg.tell_slow_after);
-        line.remember(store.uptime(&account_id, &api.config().base_url));
-        let throttle = Arc::new(Throttle::new(cfg.bandwidth_bytes_per_sec));
-        Ok(Self {
-            inner: Arc::new(Inner {
-                link: Mutex::new(link),
-                line: Mutex::new(line),
-                left: Mutex::default(),
-                ask_finish_by: Mutex::default(),
-                asking_finish_by: AtomicBool::new(false),
-                network: Mutex::default(),
-                could_run: AtomicBool::new(true),
-                store,
-                store_lock: Mutex::new(Some(store_lock)),
-                account_id,
-                cfg: Mutex::new(cfg),
-                throttle,
-                connectivity,
-                clock,
-                source_opener: Mutex::default(),
-                uploads: Mutex::new(uploads),
-                running: Mutex::new(HashMap::new()),
-                listeners: Arc::new(Mutex::new(vec![])),
-                wake: tokio::sync::Notify::new(),
-                started: AtomicBool::new(false),
-                shutdown: CancellationToken::new(),
-            }),
-        })
+        let inner = Arc::new(Inner {
+            link: Mutex::new(link),
+            line: Mutex::new(line),
+            left: Mutex::default(),
+            ask_finish_by: Mutex::default(),
+            asking_finish_by: AtomicBool::new(false),
+            network: Mutex::default(),
+            could_run: AtomicBool::new(true),
+            queue: queue.clone(),
+            account_id,
+            cfg: Mutex::new(cfg),
+            throttle,
+            connectivity,
+            clock,
+            source_opener: Mutex::default(),
+            runs: tokio::sync::watch::Sender::new(0),
+            listeners: Arc::new(Mutex::new(vec![])),
+            wake: tokio::sync::Notify::new(),
+            started: AtomicBool::new(false),
+            shutdown: CancellationToken::new(),
+        });
+        *lock(&queue.engine)? = Arc::downgrade(&inner);
+        drop(left);
+        queues.insert(key, Arc::downgrade(&queue));
+        Ok(Self { inner })
     }
 
     pub fn add_listener(&self, l: Arc<dyn UploadListener>) {
@@ -401,9 +467,9 @@ impl UploadEngine {
             updated_at_ms: now,
             not_before_ms: 0,
         };
-        self.inner.store.save(&m)?;
+        self.inner.queue.store.save(&m)?;
         let id = m.id.clone();
-        lock(&self.inner.uploads)?.insert(id.clone(), m);
+        lock(&self.inner.queue.uploads)?.insert(id.clone(), m);
         self.inner.emit_state(&id, UploadState::Queued, None);
         self.inner.wake.notify_one();
         Ok(id)
@@ -411,7 +477,7 @@ impl UploadEngine {
 
     /// Every upload of this account, highest priority then oldest first.
     pub fn list(&self) -> Result<Vec<UploadManifest>> {
-        let mut v: Vec<_> = lock(&self.inner.uploads)?.values().cloned().collect();
+        let mut v: Vec<_> = lock(&self.inner.queue.uploads)?.values().cloned().collect();
         v.sort_by(|a, b| {
             b.request
                 .priority
@@ -422,12 +488,12 @@ impl UploadEngine {
     }
 
     pub fn get(&self, id: &str) -> Result<Option<UploadManifest>> {
-        Ok(lock(&self.inner.uploads)?.get(id).cloned())
+        Ok(lock(&self.inner.queue.uploads)?.get(id).cloned())
     }
 
     /// Uploads with the same content hash as `sha256` (duplicate detection for bulk import).
     pub fn find_by_checksum(&self, sha256: &str) -> Result<Vec<UploadManifest>> {
-        Ok(lock(&self.inner.uploads)?
+        Ok(lock(&self.inner.queue.uploads)?
             .values()
             .filter(|m| m.sha256.as_deref() == Some(sha256))
             .cloned()
@@ -524,10 +590,10 @@ impl UploadEngine {
 
     /// Forgets a finished, failed or cancelled upload.
     pub fn remove(&self, id: &str) -> Result<()> {
-        let mut uploads = lock(&self.inner.uploads)?;
+        let mut uploads = lock(&self.inner.queue.uploads)?;
         match uploads.get(id) {
             Some(m) if m.state.is_terminal() => {
-                self.inner.store.delete(id)?;
+                self.inner.queue.store.delete(id)?;
                 uploads.remove(id);
                 Ok(())
             }
@@ -597,17 +663,20 @@ impl UploadEngine {
         tokio::spawn(async move { inner.schedule_loop().await });
     }
 
-    /// Stops scheduling and interrupts running transfers (they resume on the next start).
+    /// Stops scheduling and interrupts running transfers (they resume on the next start). Returns at
+    /// once. The next engine can be opened right away; it starts an upload when this one is done with it.
     pub fn shutdown(&self) {
-        self.inner.shutdown.cancel();
-        if let Ok(r) = self.inner.running.lock() {
-            for t in r.values() {
-                t.cancel();
-            }
-            if r.is_empty() {
-                self.inner.release_store_lock();
-            }
+        self.inner.shutdown.cancel(); // and with it the token of every run
+        if let Ok(running) = self.inner.queue.running.lock() {
+            self.inner.queue.release_if_idle(&running);
         }
+    }
+
+    /// Returns once no request of this engine's transfers is out any more. Call it after `shutdown()`
+    /// before something that must not meet a late answer, such as deleting the account.
+    pub async fn stopped(&self) {
+        // The sender is `self.inner`'s, so it is there
+        let _ = self.inner.runs.subscribe().wait_for(|runs| *runs == 0).await;
     }
 }
 
@@ -686,16 +755,15 @@ impl Moved {
 }
 
 impl Inner {
-    /// Lets another engine open the store. Called with `running` locked and empty after
-    /// shutdown, so no transfer of ours writes manifests afterwards.
-    fn release_store_lock(&self) {
-        if let Ok(mut l) = self.store_lock.lock() {
-            l.take();
-        }
-    }
-
     fn emit_state(&self, id: &str, state: UploadState, error: Option<&Error>) {
-        let ls = self.listeners.lock().map(|v| v.clone()).unwrap_or_default();
+        // A late answer is news for the engine that took over
+        let next = self
+            .shutdown
+            .is_cancelled()
+            .then(|| self.queue.engine())
+            .flatten();
+        let to = next.as_deref().unwrap_or(self);
+        let ls = to.listeners.lock().map(|v| v.clone()).unwrap_or_default();
         for l in ls {
             l.on_state(id, state, error);
         }
@@ -710,7 +778,7 @@ impl Inner {
 
     /// Mutates and persists a manifest; returns the updated copy.
     fn update(&self, id: &str, f: impl FnOnce(&mut UploadManifest)) -> Result<UploadManifest> {
-        let mut uploads = lock(&self.uploads)?;
+        let mut uploads = lock(&self.queue.uploads)?;
         let m = uploads
             .get_mut(id)
             .ok_or_else(|| Error::not_found(format!("upload {id}")))?;
@@ -718,7 +786,7 @@ impl Inner {
         f(m);
         m.bytes_accepted |= m.offset > 0;
         m.updated_at_ms = self.clock.now_ms();
-        self.store.save(m)?;
+        self.queue.store.save(m)?;
         Ok(m.clone())
     }
 
@@ -726,7 +794,7 @@ impl Inner {
     /// step under the uploads lock, so the run cannot change the state in between, not even when
     /// a `resume` follows at once. A finished upload stays as it is; a failed one can be cancelled.
     fn stop(&self, id: &str, state: UploadState) -> Result<UploadManifest> {
-        let running = lock(&self.running)?; // before `uploads`, as in `spawn_runnable`
+        let running = lock(&self.queue.running)?; // before `uploads`, as in `spawn_runnable`
         self.update(id, |m| {
             let failed = m.state == UploadState::Failed && state == UploadState::Cancelled;
             if m.state.is_terminal() && !failed {
@@ -823,7 +891,7 @@ impl Inner {
 
     /// The network is back or the person acted: waits for them are over.
     fn end_waits(&self) {
-        let Ok(mut uploads) = self.uploads.lock() else {
+        let Ok(mut uploads) = self.queue.uploads.lock() else {
             return;
         };
         for m in uploads.values_mut() {
@@ -831,7 +899,7 @@ impl Inner {
             if waits && m.not_before_ms > 0 && m.waiting_for != Some(WaitingFor::Server) {
                 m.attempts = 0;
                 m.not_before_ms = 0;
-                if let Err(e) = self.store.save(m) {
+                if let Err(e) = self.queue.store.save(m) {
                     tracing::warn!(error = %e, "wait not saved");
                 }
             }
@@ -873,7 +941,7 @@ impl Inner {
 
     /// Uploads that are sending, first in the queue first.
     fn sending(&self) -> Vec<String> {
-        let Ok(uploads) = self.uploads.lock() else {
+        let Ok(uploads) = self.queue.uploads.lock() else {
             return vec![];
         };
         let mut v: Vec<_> = uploads
@@ -907,7 +975,7 @@ impl Inner {
     /// comes and goes while an upload rests. Nothing waits for the answer.
     fn renew_finish_by(self: Arc<Self>) {
         let due: Vec<_> = {
-            let (Ok(uploads), Ok(ask)) = (self.uploads.lock(), self.ask_finish_by.lock()) else {
+            let (Ok(uploads), Ok(ask)) = (self.queue.uploads.lock(), self.ask_finish_by.lock()) else {
                 return;
             };
             let now = tokio::time::Instant::now();
@@ -947,11 +1015,20 @@ impl Inner {
             }
         };
         self.asked_finish_by(id, self.cfg().finish_by_check);
-        let changed = self.snapshot(id).is_ok_and(|m| m.finish_by != day);
-        if !changed {
+        if self.snapshot(id).is_ok_and(|m| m.finish_by == day) {
             return;
         }
-        match self.update(id, |m| m.finish_by = day) {
+        let saved = {
+            // Under `running`: not after the store was released or handed on
+            let Ok(_running) = self.queue.running.lock() else {
+                return;
+            };
+            if self.shutdown.is_cancelled() {
+                return;
+            }
+            self.update(id, |m| m.finish_by = day)
+        };
+        match saved {
             // A failure was told with its error; it is not told again
             Ok(m) if !m.state.is_terminal() => self.emit_state(id, m.state, None),
             Ok(_) => {}
@@ -977,15 +1054,15 @@ impl Inner {
             self.end_waits(); // the network is back
         }
         let mut told = vec![];
-        let mut running = lock(&self.running)?;
-        // Checked under `running`, which `shutdown()` also takes: nothing starts after shutdown
-        // has released the store lock.
+        let mut running = lock(&self.queue.running)?;
+        // Checked under `running`, which `shutdown()` and the next engine's opening also take: nothing
+        // starts after the store was released or handed on.
         if self.shutdown.is_cancelled() {
             return Ok(SCHEDULE_CHECK);
         }
         let mut next = SCHEDULE_CHECK;
         let candidates: Vec<String> = {
-            let mut uploads = lock(&self.uploads)?;
+            let mut uploads = lock(&self.queue.uploads)?;
             let mut list: Vec<&mut UploadManifest> = uploads.values_mut().collect();
             list.sort_by(|a, b| {
                 b.request
@@ -1005,7 +1082,7 @@ impl Inner {
                     if m.state != UploadState::Waiting || m.waiting_for != Some(why) {
                         m.state = UploadState::Waiting;
                         m.waiting_for = Some(why);
-                        self.store.save(m)?;
+                        self.queue.store.save(m)?;
                         told.push(m.id.clone());
                     }
                     continue;
@@ -1039,16 +1116,18 @@ impl Inner {
             }
             let token = self.shutdown.child_token();
             running.insert(id.clone(), token.clone());
+            self.runs.send_modify(|runs| *runs += 1);
             let inner = self.clone();
             tokio::spawn(async move {
                 inner.clone().run_one(&id, token).await;
-                if let Ok(mut r) = inner.running.lock() {
+                if let Ok(mut r) = inner.queue.running.lock() {
                     r.remove(&id);
-                    if r.is_empty() && inner.shutdown.is_cancelled() {
-                        inner.release_store_lock();
-                    }
+                    inner.queue.release_if_idle(&r);
                 }
-                inner.wake.notify_one();
+                inner.runs.send_modify(|runs| *runs -= 1);
+                if let Some(engine) = inner.queue.engine() {
+                    engine.wake.notify_one();
+                }
             });
         }
         Ok(next)
@@ -1143,7 +1222,7 @@ impl Inner {
     }
 
     fn snapshot(&self, id: &str) -> Result<UploadManifest> {
-        lock(&self.uploads)?
+        lock(&self.queue.uploads)?
             .get(id)
             .cloned()
             .ok_or_else(|| Error::not_found(format!("upload {id}")))
@@ -1285,9 +1364,13 @@ impl Inner {
     }
 
     fn save_uptime(&self) {
+        if self.shutdown.is_cancelled() {
+            return; // the next engine may know more
+        }
         let saved = self.link().and_then(|link| {
             let up = lock(&self.line)?.uptime().clone();
-            self.store
+            self.queue
+                .store
                 .save_uptime(&self.account_id, &link.api.config().base_url, &up)
         });
         if let Err(e) = saved {
