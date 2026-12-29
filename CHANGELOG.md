@@ -7,6 +7,18 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.30] - 2026-12-29
+
+### Fixed
+
+- After the last byte of a file the server hands the whole file over and answers only then, sometimes after more
+  than a minute. On a good line (measured above 3 Mbit/s, until it falls below 2 Mbit/s):
+  - That wait may last 180 s. Before, after 45 s it was taken for a dead connection and the last piece was sent
+    again.
+  - The time of the last piece is not measured. Before, the line looked slow after it, and the next upload began
+    with small pieces.
+  On a slow line, and on one that was not measured yet, nothing changes.
+
 ## [0.4.0-rc.29] - 2026-12-28
 
 ### Fixed

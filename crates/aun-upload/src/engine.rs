@@ -73,6 +73,9 @@ pub struct UploadConfig {
     /// A connection on which nothing moved for this long is given up and replaced. A small piece on a
     /// very slow line gets more.
     pub stall_after: Duration,
+    /// After the last byte of a file the server hands the whole file over, and answers only then: up to a
+    /// minute and more. On a good line that wait is not a dead connection before this long.
+    pub last_answer_after: Duration,
     /// Limit for the small requests around the pieces.
     pub request_timeout: Duration,
     /// Below this many bytes per second the line counts as slow: one upload runs at a time.
@@ -98,6 +101,7 @@ impl Default for UploadConfig {
             max_wait: Duration::from_secs(300),
             piece_time: Duration::from_secs(10),
             stall_after: Duration::from_secs(45),
+            last_answer_after: Duration::from_secs(180),
             request_timeout: Duration::from_secs(60),
             slow_below: 250_000, // 2 Mbit/s
             tell_slow_after: Duration::from_secs(60),
@@ -736,6 +740,8 @@ struct Moved {
     at: Mutex<tokio::time::Instant>,
     /// We are reading the file or keeping to the person's limit: the line is not to blame.
     ours: AtomicBool,
+    /// Every byte was handed over: only the answer is missing.
+    handed: AtomicBool,
 }
 
 impl Moved {
@@ -1799,7 +1805,11 @@ impl Inner {
             let (told, known) = {
                 let mut line = lock(&self.line)?;
                 let before = (line.tells_slow(), line.slow());
-                line.accepted(len, began.elapsed(), sending.len(), self.throttle.rate());
+                if offset + len == size && line.good() {
+                    line.file_answered(); // mostly the server's time: it tells nothing about the line
+                } else {
+                    line.accepted(len, began.elapsed(), sending.len(), self.throttle.rate());
+                }
                 (line.tells_slow() != before.0, line.slow() != before.1)
             };
             if told {
@@ -1844,6 +1854,7 @@ impl Inner {
         let moved = Arc::new(Moved {
             at: Mutex::new(tokio::time::Instant::now()),
             ours: AtomicBool::new(false),
+            handed: AtomicBool::new(false),
         });
         let body = self.chunk_body(
             source.clone(),
@@ -1853,8 +1864,12 @@ impl Inner {
             moved.clone(),
         );
         // Twice as long after each wait: a line can be slower than anything we expect
-        let silence = lock(&self.line)?.silence(len).max(cfg.stall_after);
+        let (silence, good) = {
+            let line = lock(&self.line)?;
+            (line.silence(len).max(cfg.stall_after), line.good())
+        };
         let patience = (silence * (1 << m.attempts.min(3))).max(NETWORK_CHECK);
+        let last_answer = (good && offset + len == m.file_size).then(|| patience.max(cfg.last_answer_after));
         let bearer = link.api.bearer().await;
         let began = tokio::time::Instant::now();
         let mut request = std::pin::pin!(link.tus.patch(
@@ -1875,6 +1890,9 @@ impl Inner {
                 () = network.cancelled() => break Err(Error::Network("the network changed".into())),
                 () = tokio::time::sleep(NETWORK_CHECK) => {}
             }
+            let patience = last_answer
+                .filter(|_| moved.handed.load(Ordering::SeqCst))
+                .unwrap_or(patience);
             if moved.still_for() >= patience {
                 break Err(Error::Network(format!(
                     "nothing moved for {} s",
@@ -1964,6 +1982,7 @@ impl Inner {
                 }
                 moved.now(false);
                 range.start += buf.len() as u64;
+                moved.handed.store(range.is_empty(), Ordering::SeqCst);
                 Ok(Some((bytes::Bytes::from(buf), range)))
             }
         });

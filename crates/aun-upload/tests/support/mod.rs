@@ -30,6 +30,8 @@ pub struct Host {
     /// Bytes per second over all connections; 0 is unlimited.
     pub rate: AtomicU64,
     pub delay_ms: AtomicU64,
+    /// Once: this long after the last byte of a file it is handed over, and only then there and answered.
+    pub hand_over_ms: AtomicU64,
     /// No connection gets through while set.
     pub down: AtomicBool,
     /// Connections open when this grows neither read nor answer any more; new ones work.
@@ -295,6 +297,9 @@ impl Host {
                 return Err(std::io::ErrorKind::UnexpectedEof.into());
             }
             part.truncate(n);
+        }
+        if takes.is_some_and(|from| from + length == self.size.load(Ordering::SeqCst)) {
+            tokio::time::sleep(Duration::from_millis(self.hand_over_ms.swap(0, Ordering::SeqCst))).await;
         }
         let mut stored = self.stored.lock().unwrap();
         let taken = at.is_some_and(|at| at == stored.len() as u64);
