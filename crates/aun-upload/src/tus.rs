@@ -64,6 +64,9 @@ fn net(e: reqwest::Error) -> Error {
     }
 }
 
+/// The code of a 409 to a piece that names the place where the server's bytes end.
+pub(crate) const OFFSET_MISMATCH: &str = "offset_mismatch";
+
 fn status_error(
     resp_status: reqwest::StatusCode,
     what: &str,
@@ -246,7 +249,13 @@ impl TusClient {
             .map_err(net)?;
         let status = resp.status();
         if status.as_u16() == 409 {
-            return Err(Error::conflict("TUS offset mismatch".into()));
+            // With another place it says where to go on; without one it is refused for a reason that is not told
+            let elsewhere =
+                header_u64(resp.headers(), "Upload-Offset").is_some_and(|stored| stored != offset);
+            return Err(Error::Conflict {
+                code: elsewhere.then(|| OFFSET_MISMATCH.to_owned()),
+                message: "TUS PATCH: 409 Conflict".into(),
+            });
         }
         if !status.is_success() {
             return Err(status_error(status, "PATCH", retry_after(resp.headers())));

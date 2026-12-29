@@ -716,6 +716,8 @@ enum Piece {
 
 enum Outcome {
     Done,
+    /// Another upload finished the video: there is nothing left to send or to complete.
+    DoneElsewhere,
     /// Stopped by pause/cancel/shutdown: state already set.
     Interrupted,
     /// Can't run now (offline / metered with Wi-Fi only).
@@ -1153,7 +1155,7 @@ impl Inner {
 
     async fn run_one(self: Arc<Self>, id: &str, cancel: CancellationToken) {
         match self.process(id, &cancel).await {
-            Ok(Outcome::Done) | Ok(Outcome::Interrupted) => {}
+            Ok(Outcome::Done | Outcome::DoneElsewhere | Outcome::Interrupted) => {}
             Ok(Outcome::Waiting) => {
                 let why = self.held_by().unwrap_or(WaitingFor::Internet);
                 let m = self.advance(id, &cancel, |m| {
@@ -1182,6 +1184,8 @@ impl Inner {
                 WaitingFor::Server,
                 Some(retry_after.unwrap_or(Duration::from_secs(60))),
             ),
+            // The server is still busy with the video: it ends by itself, however long it takes
+            e if e.code() == Some("job_in_progress") => Verdict::Wait(WaitingFor::Server, None),
             e if Self::resume_refused(e) || Self::reupload_refused(m, e) => Verdict::Stop,
             e if passes(e) => Verdict::Wait(WaitingFor::Internet, None),
             Error::Unauthorized { .. } => {
@@ -1337,6 +1341,8 @@ impl Inner {
         // 3. TUS transfer
         match self.transfer(id, &source, cancel).await? {
             Outcome::Done => {}
+            // Not completed again: that would save the size of our file over that of the one it has
+            Outcome::DoneElsewhere => return self.finish(id),
             other => return Ok(other),
         }
 
@@ -1364,11 +1370,16 @@ impl Inner {
                 },
             )
             .await?;
-        // The server has the video, so a pause (or shutdown) during the request changes nothing.
-        // A cancel stays: the user was told the upload is cancelled.
+        self.finish(id)
+    }
+
+    /// The server has the video, so a pause (or shutdown) during the last request changes nothing.
+    /// A cancel stays: the user was told the upload is cancelled.
+    fn finish(&self, id: &str) -> Result<Outcome> {
         let m = self.update(id, |m| {
             if !m.state.is_terminal() {
                 m.state = UploadState::Done;
+                m.offset = m.file_size;
                 m.waiting_for = None;
                 m.finish_by = None;
                 m.clear_error();
@@ -1469,6 +1480,10 @@ impl Inner {
             },
             other => other,
         }
+    }
+
+    fn is_completed(error: &Error) -> bool {
+        matches!(error, Error::Conflict { code: Some(code), .. } if code == "completed")
     }
 
     /// Whether `error` is `upload/resume` saying the video finished or is the import's to send
@@ -1650,19 +1665,30 @@ impl Inner {
         // After a long wait one try is enough; the quick ones are for an upload that was moving
         let mut breaks = if m.attempts > 0 { QUICK_WAITS.len() } else { 0 };
         let mut furthest = m.offset;
+        let mut asked_finished = false;
         loop {
             let mut moved = false;
+            let was_last = self.snapshot(id)?.last_piece_sent;
             let result = self.transfer_once(id, source, cancel, &mut moved).await;
             let m = self.snapshot(id)?;
             // New bytes are there: whatever went wrong before is over
             if moved {
-                (refreshed, breaks) = (false, 0);
+                (refreshed, breaks, asked_finished) = (false, 0, false);
             }
+            // Whose bytes finished the video: ours when the answer to our last piece got lost
+            let finished = || {
+                if was_last || m.last_piece_sent {
+                    Outcome::Done
+                } else {
+                    Outcome::DoneElsewhere
+                }
+            };
             if m.offset > furthest {
                 furthest = m.offset;
                 reauthorised = false;
             }
             match result {
+                Err(TransferError::Tus(error)) if Self::is_completed(&error) => return Ok(finished()),
                 // 404/410: the proxy session (or direct authorisation) or the upload is gone. Once
                 // after the server accepted bytes; a few times, with growing waits, before
                 // that: the video host can answer 201 to a create and then not know the upload.
@@ -1681,13 +1707,10 @@ impl Inner {
                         lost_empty += 1;
                         *wait
                     };
-                    let gone = m.upload_url;
-                    // Before the wait: a deleted, finished or foreign video is refused here at once
+                    let gone = m.upload_url.clone();
+                    // Before the wait: a deleted, finished or foreign video is known here at once
                     match self.reauthorise(id).await {
-                        // The answer to our last piece got lost, and the server closed the upload
-                        Err(e) if m.last_piece_sent && e.code() == Some("completed") => {
-                            return Ok(Outcome::Done);
-                        }
+                        Err(e) if Self::is_completed(&e) => return Ok(finished()),
                         other => other?,
                     }
                     // The server still names the upload that just answered 404/410: it is asked once more. Only
@@ -1724,6 +1747,14 @@ impl Inner {
                     if matches!(error, Error::Network(_)) {
                         self.renew_link();
                     }
+                    // A 409 that names no other place: asking for the offset may answer the same for ever
+                    if matches!(error, Error::Conflict { .. })
+                        && error.code() != Some(crate::tus::OFFSET_MISMATCH)
+                        && !std::mem::replace(&mut asked_finished, true)
+                        && self.is_finished(&m).await?
+                    {
+                        return Ok(finished());
+                    }
                     let Some(wait) = QUICK_WAITS.get(breaks) else {
                         return Err(error);
                     };
@@ -1735,6 +1766,21 @@ impl Inner {
                 Ok(outcome) => return Ok(outcome),
                 Err(TransferError::Tus(error) | TransferError::Local(error)) => return Err(error),
             }
+        }
+    }
+
+    /// Whether the server has the whole video, from whichever upload. Asks for a new session and does not use it:
+    /// this upload keeps its place when the answer is no.
+    async fn is_finished(&self, m: &UploadManifest) -> Result<bool> {
+        let params = aun_api::GetUploadResumeEndpointParams {
+            video_id: m.video_id.clone().unwrap_or_default(),
+            header_channel_id: m.request.channel_id.clone(),
+        };
+        let answer = self.link()?.api.get_upload_resume_endpoint(&params).await;
+        match answer.map_err(Self::resume_error) {
+            Ok(_) => Ok(false),
+            Err(e) if Self::is_completed(&e) => Ok(true),
+            Err(e) => Err(e),
         }
     }
 
