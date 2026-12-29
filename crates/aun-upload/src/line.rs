@@ -124,6 +124,11 @@ impl Line {
         self.slow
     }
 
+    /// Measured, and well above slow. A line that was never measured is not known to be good.
+    pub fn good(&self) -> bool {
+        self.slow == Some(false)
+    }
+
     /// How long a piece of `len` bytes may be silent on a line that works. The system takes bytes long
     /// before they are on the line, so that is up to as long as the whole piece takes.
     pub fn silence(&self, len: u64) -> Duration {
@@ -192,6 +197,12 @@ impl Line {
         } else {
             self.otherwise = Duration::ZERO;
         }
+    }
+
+    /// The piece that ends a file was accepted on a good line. The server answers it only when it has handed
+    /// the whole file over, so its time is not the line's: everything measured before stays.
+    pub fn file_answered(&mut self) {
+        self.last_accepted = Some(Instant::now());
     }
 
     /// The connection broke or stood still, `after` the request of the piece on its way began, while `active`
@@ -319,6 +330,19 @@ mod tests {
             5 * MIB,
             "the server's recommendation is the limit"
         );
+    }
+
+    #[test]
+    fn end_of_a_file_changes_nothing_that_was_measured() {
+        let mut l = line();
+        assert!(!l.good(), "nothing measured yet");
+        run(&mut l, 1_000_000.0, 12);
+        let (size, silence, up) = (l.piece(MAX), l.silence(MIB), l.uptime().clone());
+        l.file_answered();
+        assert!(l.good() && !l.tells_slow());
+        assert_eq!((l.piece(MAX), l.silence(MIB), l.uptime()), (size, silence, &up));
+        run(&mut l, 100_000.0, 3);
+        assert!(!l.good());
     }
 
     #[test]

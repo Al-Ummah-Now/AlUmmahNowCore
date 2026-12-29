@@ -74,6 +74,7 @@ fn cfg() -> UploadConfig {
         max_wait: life(300.0),
         piece_time: life(10.0),
         stall_after: life(45.0),
+        last_answer_after: life(180.0),
         request_timeout: life(60.0),
         slow_below: 250_000 * SCALE,
         tell_slow_after: life(60.0),
@@ -256,6 +257,47 @@ impl Rig {
 }
 
 // --- What today's engine gets wrong ---
+
+/// The server hands a file over after its last byte and answers only then. On a good line that is no dead
+/// connection, and no slow line either: the next upload begins with the pieces this one ended with.
+#[tokio::test(flavor = "multi_thread")]
+async fn late_answer_to_the_last_byte_is_waited_for_and_not_measured() {
+    let host = Host::new(false, kbit(8000), life(0.1));
+    host.hand_over_ms
+        .store(life(100.0).as_millis() as u64, Ordering::SeqCst);
+    let rig = Rig::new(host, cfg()).await;
+    let len = 16 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    rig.engine.start();
+    rig.done(&id, Duration::from_secs(40)).await;
+    rig.check_stored(len);
+    let crossed = rig.host.crossed.load(Ordering::SeqCst);
+    assert_eq!(crossed, len as u64, "every byte is sent once");
+    assert!(!rig.engine.progress(&id).slow);
+
+    let first = std::mem::take(&mut *rig.host.pieces.lock().unwrap());
+    let id = rig.add("b.mp4", len);
+    rig.done(&id, Duration::from_secs(40)).await;
+    let next = rig.host.pieces.lock().unwrap()[0];
+    let full = *first.iter().max().unwrap();
+    assert!(next > full / 2, "the next begins with {next} after {first:?}");
+}
+
+/// On a slow line silence after the last byte stays what it was: given up after `stall_after`.
+#[tokio::test(flavor = "multi_thread")]
+async fn silence_after_the_last_byte_on_a_slow_line_is_a_dead_connection() {
+    let host = Host::new(false, kbit(1000), life(0.1));
+    let late = life(150.0);
+    host.hand_over_ms.store(late.as_millis() as u64, Ordering::SeqCst);
+    let rig = Rig::new(host, cfg()).await;
+    let len = 2 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    rig.engine.start();
+    rig.done(&id, Duration::from_secs(40)).await;
+    rig.check_stored(len);
+    let crossed = rig.host.crossed.load(Ordering::SeqCst);
+    assert!(crossed > len as u64, "the last piece was not sent again");
+}
 
 /// A piece takes as long as the line needs: no limit on the whole request ends one that moves.
 #[tokio::test(flavor = "multi_thread")]
@@ -1102,6 +1144,7 @@ async fn through_the_platforms_slow_line_proxy() {
             max_wait: secs(300.0),
             piece_time: secs(10.0),
             stall_after: secs(45.0),
+            last_answer_after: secs(180.0),
             request_timeout: secs(60.0),
             slow_below: (250_000.0 * scale) as u64,
             tell_slow_after: secs(60.0),
