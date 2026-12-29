@@ -72,7 +72,7 @@ fn cfg() -> UploadConfig {
     UploadConfig {
         retry_base: life(2.0),
         max_wait: life(300.0),
-        piece_time: life(25.0),
+        piece_time: life(10.0),
         stall_after: life(45.0),
         request_timeout: life(60.0),
         slow_below: 250_000 * SCALE,
@@ -129,10 +129,14 @@ fn content(len: usize) -> Vec<u8> {
 impl Rig {
     async fn new(host: Arc<Host>, cfg: UploadConfig) -> Self {
         let url = host.serve().await;
+        Self::at(&url, host, cfg)
+    }
+
+    fn at(url: &str, host: Arc<Host>, cfg: UploadConfig) -> Self {
         let tokens = Tokens::new("tok");
         let net = Arc::new(Net(AtomicBool::new(true)));
         let dir = tempfile::tempdir().unwrap();
-        let engine = Self::open(&url, dir.path(), &tokens, &net, cfg);
+        let engine = Self::open(url, dir.path(), &tokens, &net, cfg);
         let seen = Arc::new(Seen::default());
         engine.add_listener(seen.clone());
         Self {
@@ -292,10 +296,60 @@ async fn slow_and_broken_line_uploads_with_todays_server_and_the_new_one() {
         let share = rig.report(&format!("slow and broken, {server}"), len, start.elapsed());
         rig.check_stored(len);
         assert!(rig.host.breaks.load(Ordering::SeqCst) > 4);
-        // Today's server drops the piece a break falls into
-        let most = if keeps_partial { 1.15 } else { 1.35 };
-        assert!(share <= most, "sent {share} times the file, {server}");
+        // Also when the server drops the piece a break falls into
+        assert!(share <= 1.15, "sent {share} times the file, {server}");
     }
+}
+
+/// The app is closed and opened again: the pieces stay small, and each does not need a connection of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_learned_about_the_line_outlives_the_app() {
+    let host = Host::new(false, kbit(256), life(0.6));
+    let url = host.serve().await;
+    let rig = Rig::at(&url, host.clone(), cfg());
+    let len = 6 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    rig.engine.start();
+    let cuts = rig.cut_every(10.0, 20.0);
+    rig.until("a third", Duration::from_secs(60), || host.len() > len as u64 / 3)
+        .await;
+    cuts.abort();
+    rig.engine.shutdown();
+    let Rig {
+        engine,
+        dir,
+        tokens,
+        net,
+        seen,
+        ..
+    } = rig;
+    drop(engine);
+
+    let (pieces, connections) = (
+        host.pieces.lock().unwrap().len(),
+        host.connections.load(Ordering::SeqCst),
+    );
+    let engine = Rig::open(&url, dir.path(), &tokens, &net, cfg());
+    engine.add_listener(seen.clone());
+    let rig = Rig {
+        host,
+        engine,
+        net,
+        tokens,
+        seen,
+        dir,
+    };
+    rig.engine.start();
+    rig.until("more pieces", Duration::from_secs(30), || {
+        rig.host.pieces.lock().unwrap().len() >= pieces + 4
+    })
+    .await;
+    let sizes = rig.host.pieces.lock().unwrap()[pieces..pieces + 3].to_vec();
+    assert!(sizes.iter().all(|s| *s <= 128 * 1024), "{sizes:?}");
+    rig.done(&id, Duration::from_secs(60)).await;
+    let opened = rig.host.connections.load(Ordering::SeqCst) - connections;
+    assert!(opened <= 2, "{opened} connections");
+    rig.check_stored(len);
 }
 
 /// 60 s with a line, 120 s without, and the system says nothing about it.
@@ -917,7 +971,8 @@ async fn good_line_is_not_slower() {
 
 /// Through the platform's own test proxy (`scripts/slow-line/slow-line.mjs` in AlUmmahNow), which is
 /// not ours: `SLOW_LINE=<that file> cargo test -p aun-upload --test slow_line -- --ignored --nocapture`.
-/// `SLOW_LINE_SCALE=1 SLOW_LINE_MB=30` runs it in real time.
+/// `SLOW_LINE_SCALE=1 SLOW_LINE_MB=30` runs it in real time; with `SLOW_LINE_DROPS=1` the server keeps nothing
+/// of a piece whose connection broke.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs node and the proxy"]
 async fn through_the_platforms_slow_line_proxy() {
@@ -932,23 +987,30 @@ async fn through_the_platforms_slow_line_proxy() {
     let scale = number("SLOW_LINE_SCALE", SCALE as f64);
     let len = (number("SLOW_LINE_MB", 3.0) * 1024.0 * 1024.0) as usize;
     let secs = |s: f64| Duration::from_secs_f64(s / scale);
-    for (line, cut) in [
+    let runs = [
         ("very-slow", "reset"),
         ("slow-broken", "reset"),
         ("slow-broken", "silent"),
+        ("cut after 5 to 20 s", "reset"),
         ("comes-and-goes", "reset"),
         ("comes-and-goes", "silent"),
         ("good", "reset"),
-    ] {
+    ];
+    let proxy = &proxy;
+    futures_util::future::join_all(runs.map(|(line, cut)| async move {
+        let often = line.starts_with("cut");
+        let named = if often { "slow-broken" } else { line };
         let len = match line {
             "very-slow" => len / 4,
-            "comes-and-goes" => len * 5,
+            "comes-and-goes" => len * 3,
             _ => len,
         };
-        let host = Host::new(true, 0, Duration::ZERO);
+        let host = Host::new(std::env::var_os("SLOW_LINE_DROPS").is_none(), 0, Duration::ZERO);
         let target = host.serve().await;
         let mut child = std::process::Command::new("node")
-            .args([&proxy, "--line", line, "--cut-mode", cut, "--target"])
+            .args([proxy.as_str(), "--line", named, "--cut-mode", cut])
+            .args(often.then_some(["--cut", "5-20"]).iter().flatten())
+            .arg("--target")
             .arg(target.trim_start_matches("http://"))
             .args(["--scale", &scale.to_string()])
             .stdout(std::process::Stdio::piped())
@@ -964,7 +1026,7 @@ async fn through_the_platforms_slow_line_proxy() {
         let c = UploadConfig {
             retry_base: secs(2.0),
             max_wait: secs(300.0),
-            piece_time: secs(25.0),
+            piece_time: secs(10.0),
             stall_after: secs(45.0),
             request_timeout: secs(60.0),
             slow_below: (250_000.0 * scale) as u64,
@@ -1008,6 +1070,7 @@ async fn through_the_platforms_slow_line_proxy() {
             took * scale,
         );
         rig.check_stored(len);
-        assert!(share <= 1.15, "{line}, {cut}: {share}");
-    }
+        assert!(share <= if often { 1.3 } else { 1.15 }, "{line}, {cut}: {share}");
+    }))
+    .await;
 }

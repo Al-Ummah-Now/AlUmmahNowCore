@@ -9797,6 +9797,9 @@ pub struct GetUploadResumeEndpointResponseResult {
     /// Recommended chunk size in bytes
     #[serde(rename = "chunkSize")]
     pub chunk_size: f64,
+    /// Smallest chunk worth sending on a slow or broken line, in bytes: a chunk that breaks is lost whole, so size it by the measured speed
+    #[serde(rename = "minChunkSize", skip_serializing_if = "Option::is_none")]
+    pub min_chunk_size: Option<f64>,
     /// Whether upload supports resume
     pub resumable: bool,
     /// Video metadata
@@ -15119,6 +15122,9 @@ pub struct PostUploadBatchInitiateEndpointResponseResultItem {
     /// Recommended chunk size in bytes
     #[serde(rename = "chunkSize")]
     pub chunk_size: f64,
+    /// Smallest chunk worth sending on a slow or broken line, in bytes: a chunk that breaks is lost whole, so size it by the measured speed
+    #[serde(rename = "minChunkSize", skip_serializing_if = "Option::is_none")]
+    pub min_chunk_size: Option<f64>,
     /// Whether upload supports resume
     pub resumable: bool,
     /// True when an unfinished upload of the same file was reused (same videoId)
@@ -15409,6 +15415,9 @@ pub struct PostUploadInitiateEndpointResponseResult {
     /// Recommended chunk size in bytes
     #[serde(rename = "chunkSize")]
     pub chunk_size: f64,
+    /// Smallest chunk worth sending on a slow or broken line, in bytes: a chunk that breaks is lost whole, so size it by the measured speed
+    #[serde(rename = "minChunkSize", skip_serializing_if = "Option::is_none")]
+    pub min_chunk_size: Option<f64>,
     /// Whether upload supports resume
     pub resumable: bool,
     /// True when an unfinished upload of the same file was reused (same videoId)
