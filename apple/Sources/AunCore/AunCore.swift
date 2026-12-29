@@ -18006,8 +18006,8 @@ public struct UploadRequest: Equatable, Hashable {
     public var fileName: String?
     /**
      * The original file name the server kept for the video of `reupload_video_id`. A file goes on in the
-     * earlier upload only when it is known to be the same one: by the content hash this device kept, else by
-     * its size and this name. Any other starts from 0 in the same video.
+     * earlier upload only when it is known to be the same one: by its content, else by its size and name (the
+     * one the server kept with that upload, else this one). Any other starts from 0 in the same video.
      */
     public var reuploadFileName: String?
 
@@ -18044,8 +18044,8 @@ public struct UploadRequest: Equatable, Hashable {
          */fileName: String? = nil, 
         /**
          * The original file name the server kept for the video of `reupload_video_id`. A file goes on in the
-         * earlier upload only when it is known to be the same one: by the content hash this device kept, else by
-         * its size and this name. Any other starts from 0 in the same video.
+         * earlier upload only when it is known to be the same one: by its content, else by its size and name (the
+         * one the server kept with that upload, else this one). Any other starts from 0 in the same video.
          */reuploadFileName: String? = nil) {
         self.filePath = filePath
         self.title = title

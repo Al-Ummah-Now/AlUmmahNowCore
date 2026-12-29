@@ -9788,6 +9788,12 @@ pub struct GetUploadResumeEndpointResponseResult {
     /// Size in bytes of the earlier upload (tusUploadId); a different file must start a new upload instead of resuming it
     #[serde(rename = "tusUploadFileSize", skip_serializing_if = "Option::is_none")]
     pub tus_upload_file_size: Option<f64>,
+    /// The file name that earlier upload (tusUploadId) was created with, when known. Without a hash to compare, resume it only with a file of this name and the same size
+    #[serde(rename = "tusUploadFileName", skip_serializing_if = "Option::is_none")]
+    pub tus_upload_file_name: Option<String>,
+    /// SHA-256 (hex) of the first and last MiB of the earlier upload's file, when its client sent it (filehash upload metadata). Resume it only with a file of the same hash; the name may have changed
+    #[serde(rename = "tusUploadFileHash", skip_serializing_if = "Option::is_none")]
+    pub tus_upload_file_hash: Option<String>,
     /// ISO 8601 datetime when the session expires
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
@@ -15133,6 +15139,12 @@ pub struct PostUploadBatchInitiateEndpointResponseResultItem {
     /// Proxy upload id of the reused video's earlier upload: resume at /api/videos/tus/<tusUploadId>
     #[serde(rename = "tusUploadId", skip_serializing_if = "Option::is_none")]
     pub tus_upload_id: Option<String>,
+    /// The file name that earlier upload (tusUploadId) was created with, when known. Without a hash to compare, resume it only with a file of this name and the same size
+    #[serde(rename = "tusUploadFileName", skip_serializing_if = "Option::is_none")]
+    pub tus_upload_file_name: Option<String>,
+    /// SHA-256 (hex) of the first and last MiB of the earlier upload's file, when its client sent it (filehash upload metadata). Resume it only with a file of the same hash; the name may have changed
+    #[serde(rename = "tusUploadFileHash", skip_serializing_if = "Option::is_none")]
+    pub tus_upload_file_hash: Option<String>,
 }
 
 /// Present when only part of the batch fits the upload limit
@@ -15426,6 +15438,12 @@ pub struct PostUploadInitiateEndpointResponseResult {
     /// Proxy upload id of the reused video's earlier upload: resume at /api/videos/tus/<tusUploadId>
     #[serde(rename = "tusUploadId", skip_serializing_if = "Option::is_none")]
     pub tus_upload_id: Option<String>,
+    /// The file name that earlier upload (tusUploadId) was created with, when known. Without a hash to compare, resume it only with a file of this name and the same size
+    #[serde(rename = "tusUploadFileName", skip_serializing_if = "Option::is_none")]
+    pub tus_upload_file_name: Option<String>,
+    /// SHA-256 (hex) of the first and last MiB of the earlier upload's file, when its client sent it (filehash upload metadata). Resume it only with a file of the same hash; the name may have changed
+    #[serde(rename = "tusUploadFileHash", skip_serializing_if = "Option::is_none")]
+    pub tus_upload_file_hash: Option<String>,
     /// ISO 8601 datetime when the TUS session expires
     #[serde(rename = "expiresAt", skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<String>,

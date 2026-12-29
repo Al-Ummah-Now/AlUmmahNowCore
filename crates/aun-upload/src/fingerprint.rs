@@ -12,19 +12,17 @@ use aun_common::{Error, Result};
 use sha2::{Digest, Sha256};
 
 use crate::source::PIECE;
-use crate::store::file_identity;
+use crate::store::{file_identity, name_of};
 
 const MIB: u64 = 1024 * 1024;
 
 pub(crate) fn fingerprint(
-    file: &Path,
+    name: Option<String>,
     size: u64,
     modified_ms: i64,
     mut read: impl FnMut(u64, u64) -> Result<Vec<u8>>,
 ) -> Result<PostUploadInitiateEndpointBodyFingerprint> {
-    let name = file
-        .file_name()
-        .ok_or_else(|| Error::invalid_input("missing upload filename".into()))?;
+    let name = name.ok_or_else(|| Error::invalid_input("missing upload filename".into()))?;
     let wire_size = i64::try_from(size).map_err(|_| Error::invalid_input("upload is too large".into()))?;
     if wire_size == 0 {
         return Err(Error::invalid_input("file is empty".into()));
@@ -51,7 +49,7 @@ pub(crate) fn fingerprint(
         }
     }
     Ok(PostUploadInitiateEndpointBodyFingerprint {
-        name: name.to_string_lossy().into_owned(),
+        name,
         size: wire_size,
         last_modified: modified_ms.max(0),
         hash: hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
@@ -59,6 +57,30 @@ pub(crate) fn fingerprint(
 }
 
 /// Initiates a server batch with one local path per video, in body order.
+fn fingerprint_of(
+    path: &Path,
+    size: u64,
+    modified_ms: i64,
+) -> Result<PostUploadInitiateEndpointBodyFingerprint> {
+    let mut file = std::fs::File::open(path)?;
+    fingerprint(
+        name_of(&path.to_string_lossy()),
+        size,
+        modified_ms,
+        |offset, len| {
+            file.seek(SeekFrom::Start(offset))?;
+            let mut bytes = vec![0; len as usize];
+            file.read_exact(&mut bytes)?;
+            Ok(bytes)
+        },
+    )
+}
+
+/// SHA-256 of the first and last MiB of a file (hex), as in its fingerprint.
+pub(crate) fn ends_hash(path: &Path, size: u64) -> Result<String> {
+    Ok(fingerprint_of(path, size, 0)?.hash)
+}
+
 /// File sizes and fingerprints come from the local files. Other upload metadata comes from the body.
 pub async fn initiate_batch(
     api: &ApiClient,
@@ -74,13 +96,7 @@ pub async fn initiate_batch(
     let body = tokio::task::spawn_blocking(move || -> Result<_> {
         for (video, path) in body.videos.iter_mut().zip(paths) {
             let (size, modified_ms) = file_identity(&path)?;
-            let mut file = std::fs::File::open(&path)?;
-            let fp = fingerprint(&path, size, modified_ms, |offset, len| {
-                file.seek(SeekFrom::Start(offset))?;
-                let mut bytes = vec![0; len as usize];
-                file.read_exact(&mut bytes)?;
-                Ok(bytes)
-            })?;
+            let fp = fingerprint_of(&path, size, modified_ms)?;
             if file_identity(&path)? != (size, modified_ms) {
                 return Err(Error::invalid_input(
                     "upload file changed while computing its fingerprint".into(),
@@ -135,7 +151,7 @@ mod tests {
         ];
         for (size, hash) in vectors {
             let fp = fingerprint(
-                Path::new("تسجيل.mp4"),
+                Some("تسجيل.mp4".into()),
                 size,
                 1_700_000_000_123,
                 |offset, len| {

@@ -24,6 +24,7 @@ tracing.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 base64 = "0.23"
 sha2 = "0.11"
+unicode-normalization = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 bytes = "1"
 notify = { version = "8", optional = true, default-features = false, features = ["macos_fsevent"] }

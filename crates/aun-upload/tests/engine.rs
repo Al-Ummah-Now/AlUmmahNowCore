@@ -1359,19 +1359,31 @@ async fn reupload_goes_into_the_existing_video_without_initiate() {
 
 /// The server names the earlier upload `old.vF` of `vF`, of `size` bytes, and has `bytes` of it. A new upload is `s1`.
 async fn mount_earlier(server: &MockServer, size: usize, bytes: &[u8]) -> (Arc<TusState>, Arc<TusState>) {
+    mount_earlier_of(server, size, bytes, json!({})).await
+}
+
+/// The same, with what the server says of the earlier upload's file: `tusUploadFileName`, `tusUploadFileHash`.
+async fn mount_earlier_of(
+    server: &MockServer,
+    size: usize,
+    bytes: &[u8],
+    file: serde_json::Value,
+) -> (Arc<TusState>, Arc<TusState>) {
     let (old, new) = (Arc::new(TusState::default()), Arc::new(TusState::default()));
     old.offset.store(bytes.len() as u64, Ordering::SeqCst);
     old.bytes.lock().unwrap().extend(bytes);
     mount_api(server, 0).await;
     mount_proxy(server, new.clone()).await;
+    let mut result = json!({"videoId": "vF", "tusSessionId": "s9", "tusUploadId": "old.vF",
+        "tusUploadFileSize": size, "expiresAt": "2099-01-01T00:00:00Z", "chunkSize": 1,
+        "minChunkSize": 256 * KIB, "resumable": true,
+        "videoMetadata": {"title": "t", "uploadStatus": "failed"}});
+    for (key, value) in file.as_object().unwrap() {
+        result[key] = value.clone();
+    }
     Mock::given(method("GET"))
         .and(path("/api/videos/upload/resume/vF"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"success": true, "result": {
-            "videoId": "vF", "tusSessionId": "s9", "tusUploadId": "old.vF", "tusUploadFileSize": size,
-            "expiresAt": "2099-01-01T00:00:00Z", "chunkSize": 1, "minChunkSize": 256 * KIB, "resumable": true,
-            "videoMetadata": {"title": "t", "uploadStatus": "failed"}}})),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"success": true, "result": result})))
         .mount(server)
         .await;
     Mock::given(method("HEAD"))
@@ -1492,6 +1504,207 @@ async fn reupload_goes_on_only_with_the_content_this_device_sent_before() {
     }
 }
 
+/// SHA-256 of the first and last MiB: all of it for the small files here.
+fn ends(content: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(content)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Another device began the upload. The server's hash of its file decides, whatever the names are; without one the
+/// server's name does, before the one the app knows of the video.
+#[tokio::test]
+async fn upload_of_another_device_goes_on_only_with_the_same_file() {
+    let arabic = "\u{623}\u{62d}\u{645}\u{62f}.mp4"; // composed, as most write it
+    let from_a_mac = "\u{627}\u{654}\u{62d}\u{645}\u{62f}.mp4"; // the same name, decomposed
+    for (what, name, same_hash, app_knows, goes_on) in [
+        ("equal hash, another name", Some("x.mp4"), Some(true), None, true),
+        ("equal hash, no name", None, Some(true), None, true),
+        (
+            "another hash, the same name",
+            Some(arabic),
+            Some(false),
+            Some(arabic),
+            false,
+        ),
+        ("no hash, the same name", Some(from_a_mac), None, None, true),
+        (
+            "no hash, another name than the video's",
+            Some("x.mp4"),
+            None,
+            Some(arabic),
+            false,
+        ),
+    ] {
+        let server = MockServer::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let size = 300 * KIB;
+        let file = video(dir.path(), "copy.mp4", size);
+        let content = std::fs::read(&file).unwrap();
+        let theirs = if goes_on {
+            content.clone()
+        } else {
+            vec![0xEE; size]
+        };
+        let mut of = json!({});
+        if let Some(name) = name {
+            of["tusUploadFileName"] = json!(name);
+        }
+        if same_hash.is_some() {
+            of["tusUploadFileHash"] = json!(ends(&theirs));
+        }
+        let (old, new) = mount_earlier_of(&server, size, &theirs[..100 * KIB], of).await;
+        let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+        let id = engine
+            .enqueue(UploadRequest {
+                file_name: Some(arabic.into()),
+                reupload_file_name: app_knows.map(Into::into),
+                ..reupload(&file)
+            })
+            .unwrap();
+        engine.start();
+        wait_for(&engine, &id, UploadState::Done).await;
+        let (used, untouched) = if goes_on { (old, new) } else { (new, old) };
+        assert!(
+            *used.bytes.lock().unwrap() == content,
+            "{what}: the file is not whole"
+        );
+        assert_eq!(untouched.patches.load(Ordering::SeqCst), 0, "{what}");
+        engine.shutdown();
+    }
+}
+
+/// The server takes two names for two files: the fingerprint and the upload carry the same one, the picked file's.
+#[tokio::test]
+async fn name_and_hash_of_the_file_go_with_the_fingerprint_and_the_upload() {
+    let long = "a".repeat(513);
+    for (picked, sent) in [
+        (Some("درس.mp4"), "درس.mp4"),
+        (None, "copy.mp4"),
+        (Some(""), "copy.mp4"),
+        (Some(long.as_str()), "copy.mp4"), // the server would refuse it
+    ] {
+        let server = MockServer::start().await;
+        mount_api(&server, 1).await;
+        mount_proxy(&server, Arc::new(TusState::default())).await;
+        let dir = tempfile::tempdir().unwrap();
+        let file = video(dir.path(), "copy.mp4", 300 * KIB);
+        let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", cfg()).unwrap();
+        let id = engine
+            .enqueue(UploadRequest {
+                file_name: picked.map(Into::into),
+                ..request(&file)
+            })
+            .unwrap();
+        engine.start();
+        wait_for(&engine, &id, UploadState::Done).await;
+        let reqs = server.received_requests().await.unwrap();
+        let at = |path: &str| {
+            reqs.iter()
+                .find(|r| r.method.as_str() == "POST" && r.url.path() == path)
+                .unwrap()
+        };
+        let body: serde_json::Value =
+            serde_json::from_slice(&at("/api/videos/upload/initiate").body).unwrap();
+        let hash = ends(&std::fs::read(&file).unwrap());
+        assert_eq!(body["fingerprint"]["name"], sent);
+        assert_eq!(body["fingerprint"]["hash"], hash.as_str());
+        let meta = at("/api/videos/tus")
+            .headers
+            .get("Upload-Metadata")
+            .unwrap()
+            .to_str()
+            .unwrap();
+        let encode = |v: &str| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, v);
+        assert!(meta.contains(&format!("filename {},", encode(sent))), "{meta}");
+        assert!(meta.contains(&format!("filehash {}", encode(&hash))), "{meta}");
+        engine.shutdown();
+    }
+}
+
+/// Changes the saved upload of the closed queue `q`.
+fn edit_saved(q: &std::path::Path, change: impl Fn(&mut serde_json::Value)) {
+    let (mut dirs, mut edited) = (vec![q.to_path_buf()], 0);
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(mut m) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            if m.get("file_size").is_some() {
+                change(&mut m);
+                std::fs::write(&path, m.to_string()).unwrap();
+                edited += 1;
+            }
+        }
+    }
+    assert_eq!(edited, 1);
+}
+
+/// 0.4.0-rc.30 named the app's copy, kept no hash of the ends and sent none. Its upload goes on after the update,
+/// also when the server has to give it a new session.
+#[tokio::test]
+async fn upload_begun_before_the_names_and_hashes_goes_on() {
+    let server = MockServer::start().await;
+    let size = 300 * KIB;
+    let dir = tempfile::tempdir().unwrap();
+    let file = video(dir.path(), "0b51-copy.mp4", size);
+    let content = std::fs::read(&file).unwrap();
+    let (old, new) = mount_earlier(&server, size, &content[..100 * KIB]).await;
+    let q = dir.path().join("q");
+    let engine = UploadEngine::open(api(&server), &q, "u1", cfg()).unwrap();
+    let id = engine
+        .enqueue(UploadRequest {
+            reupload_file_name: Some("0b51-copy.mp4".into()),
+            ..reupload(&file)
+        })
+        .unwrap();
+    engine.start();
+    wait_for(&engine, &id, UploadState::Done).await;
+    engine.shutdown();
+    engine.stopped().await;
+    drop(engine);
+    // As rc.30 left it in the middle
+    edit_saved(&q, |m| {
+        m["state"] = json!("Uploading");
+        m["offset"] = json!(100 * KIB);
+        m["last_piece_sent"] = json!(false);
+        m.as_object_mut().unwrap().remove("ends_hash").unwrap();
+        m["request"]
+            .as_object_mut()
+            .unwrap()
+            .remove("reupload_file_name")
+            .unwrap();
+    });
+    old.offset.store(100 * KIB as u64, Ordering::SeqCst);
+    old.bytes.lock().unwrap().truncate(100 * KIB);
+    old.patches.store(0, Ordering::SeqCst);
+    Mock::given(method("HEAD"))
+        .and(path("/api/videos/tus/old.vF"))
+        .respond_with(ResponseTemplate::new(404))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+
+    let engine = UploadEngine::open(api(&server), &q, "u1", cfg()).unwrap();
+    engine.start();
+    wait_for(&engine, &id, UploadState::Done).await;
+    assert!(*old.bytes.lock().unwrap() == content);
+    assert_eq!(old.patches.load(Ordering::SeqCst), 1, "only what was missing");
+    assert_eq!(new.patches.load(Ordering::SeqCst), 0);
+    engine.shutdown();
+}
+
 /// The answer to the request that created the upload is lost, and the server still names the earlier one, which has
 /// bytes of another file: that one is not taken for the new one.
 #[tokio::test]
@@ -1516,25 +1729,27 @@ async fn lost_answer_to_create_does_not_lead_into_the_earlier_upload() {
     engine.shutdown();
 }
 
-/// With hashing turned off, a file chosen again for an upload the server has is known by size and name.
+/// With hashing of the whole file turned off, a file chosen again for an upload the server has is known by its ends,
+/// or by its name when the upload began before those were kept.
 #[tokio::test]
-async fn file_chosen_again_without_a_hash_needs_the_same_name() {
+async fn file_chosen_again_without_a_hash_is_compared_too() {
     let server = MockServer::start().await;
     let size = 300 * KIB;
     let dir = tempfile::tempdir().unwrap();
     let file = video(dir.path(), "a.mp4", size);
     let content = std::fs::read(&file).unwrap();
-    let (old, _) = mount_earlier(&server, size, &content[..100 * KIB]).await;
-    Mock::given(method("POST"))
-        .and(path("/api/videos/upload/complete"))
-        .respond_with(ResponseTemplate::new(404))
+    mount_earlier(&server, size, &content[..100 * KIB]).await;
+    Mock::given(method("PATCH"))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(1)
         .mount(&server)
         .await;
     let c = UploadConfig {
         compute_checksum: false,
         ..cfg()
     };
-    let engine = UploadEngine::open(api(&server), dir.path().join("q"), "u1", c).unwrap();
+    let q = dir.path().join("q");
+    let engine = UploadEngine::open(api(&server), &q, "u1", c.clone()).unwrap();
     let id = engine
         .enqueue(UploadRequest {
             reupload_file_name: Some("a.mp4".into()),
@@ -1549,25 +1764,47 @@ async fn file_chosen_again_without_a_hash_needs_the_same_name() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     engine.pause(&id).unwrap();
-    std::fs::create_dir(dir.path().join("moved")).unwrap();
-    let other = dir.path().join("moved/b.mp4");
-    std::fs::write(&other, vec![0xEE; size]).unwrap();
+    engine.shutdown();
+    engine.stopped().await;
+    drop(engine);
+
+    let write = |name: &str, bytes: &[u8]| {
+        let path = dir.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bytes).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let other = vec![0xEE; size];
+    let engine = UploadEngine::open(api(&server), &q, "u1", c.clone()).unwrap();
     let refused = engine
-        .choose_file(&id, &other.to_string_lossy())
+        .choose_file(&id, &write("1/a.mp4", &other))
         .await
         .unwrap_err();
-    assert_eq!(refused.code(), Some("source_changed"));
-    let moved = dir.path().join("moved/a.mp4");
-    std::fs::copy(&file, &moved).unwrap();
-    engine.choose_file(&id, &moved.to_string_lossy()).await.unwrap();
-    assert!(
-        old.bytes
-            .lock()
-            .unwrap()
-            .iter()
-            .zip(&content)
-            .all(|(a, b)| a == b)
+    assert_eq!(
+        refused.code(),
+        Some("source_changed"),
+        "other content under the same name"
     );
+    engine
+        .choose_file(&id, &write("2/b.mp4", &content))
+        .await
+        .unwrap();
+    engine.pause(&id).unwrap();
+    engine.shutdown();
+    engine.stopped().await;
+    drop(engine);
+
+    edit_saved(&q, |m| m["ends_hash"] = json!(null));
+    let engine = UploadEngine::open(api(&server), &q, "u1", c).unwrap();
+    let refused = engine
+        .choose_file(&id, &write("3/c.mp4", &other))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), Some("source_changed"), "another name");
+    engine
+        .choose_file(&id, &write("4/b.mp4", &content))
+        .await
+        .unwrap();
     engine.shutdown();
 }
 
