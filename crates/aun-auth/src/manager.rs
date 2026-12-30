@@ -73,8 +73,9 @@ pub struct AuthManager {
     pending: Mutex<HashMap<String, LoginAttempt>>,
     /// Serialises refreshes so concurrent API calls trigger one token request (rotation-safe).
     refresh_lock: tokio::sync::Mutex<()>,
-    /// Orders sign-out against writing refreshed tokens back, so a refresh that was in flight
-    /// during sign-out can't resurrect the account.
+    /// Held from reading an account to writing it back, so no write puts an older copy over a
+    /// newer one. A refresh in flight takes it only when it ends (see `end_refresh`): signing in,
+    /// signing out and switching never wait for the network.
     store_lock: Mutex<()>,
     listeners: Mutex<Vec<Arc<dyn AuthListener>>>,
 }
@@ -232,8 +233,6 @@ impl AuthManager {
             .exchange_code(&pending.authorization, redirect_url, self.clock.now_ms())
             .await?;
         let info = if let Some(step_up) = pending.step_up {
-            // Let an in-flight refresh finish before replacing this account's tokens.
-            let _guard = self.refresh_lock.lock().await;
             verify_auth_time(&tokens, self.clock.now_ms(), step_up.max_age_seconds)?;
             self.save_account(tokens, step_up.account_id.as_deref())?
         } else {
@@ -264,10 +263,7 @@ impl AuthManager {
         self.store.check_tokens(&tokens)?;
         let now = self.clock.now_ms();
         let mut info = identity_from_tokens(&tokens)?;
-        let _guard = self
-            .store_lock
-            .lock()
-            .map_err(|_| Error::Internal("auth lock poisoned".into()))?;
+        let _guard = self.lock_store()?;
         let existing = self.store.get(&info.user_id)?;
         if let Some(expected) = step_up_for
             && (expected != info.user_id
@@ -315,13 +311,17 @@ impl AuthManager {
     }
 
     pub fn switch_account(&self, user_id: &str) -> Result<AccountInfo> {
-        let mut a = self
-            .store
-            .get(user_id)?
-            .ok_or_else(|| Error::not_found(format!("account {user_id}")))?;
-        a.info.last_used_at_ms = self.clock.now_ms();
-        self.store.put(&a)?;
-        self.store.set_active(Some(user_id))?;
+        let a = {
+            let _g = self.lock_store()?;
+            let mut a = self
+                .store
+                .get(user_id)?
+                .ok_or_else(|| Error::not_found(format!("account {user_id}")))?;
+            a.info.last_used_at_ms = self.clock.now_ms();
+            self.store.put(&a)?;
+            self.store.set_active(Some(user_id))?;
+            a
+        };
         self.emit(AuthEvent::ActiveChanged {
             user_id: Some(user_id.into()),
         });
@@ -330,6 +330,7 @@ impl AuthManager {
 
     /// Selects the channel the active account acts as.
     pub fn set_active_channel(&self, channel_id: Option<String>) -> Result<()> {
+        let _g = self.lock_store()?;
         let id = self
             .store
             .active()?
@@ -374,10 +375,7 @@ impl AuthManager {
     pub fn sign_out_taking_refresh_token(&self, user_id: &str) -> Result<Option<String>> {
         let was_active = self.store.active()?.as_deref() == Some(user_id);
         let refresh_token = {
-            let _g = self
-                .store_lock
-                .lock()
-                .map_err(|_| Error::Internal("auth lock poisoned".into()))?;
+            let _g = self.lock_store()?;
             let refresh_token = self.store.get(user_id)?.and_then(|a| a.tokens.refresh_token);
             self.store.remove(user_id)?;
             refresh_token
@@ -428,7 +426,7 @@ impl AuthManager {
         let _g = self.refresh_lock.lock().await;
         // Another caller may have refreshed while we waited: use its token (also after a 401,
         // which was for the old token) instead of spending the rotated refresh token again.
-        let Some(mut a) = self.store.get(user_id)? else {
+        let Some(a) = self.store.get(user_id)? else {
             return Ok(None);
         };
         if a.info.needs_reauth {
@@ -438,47 +436,52 @@ impl AuthManager {
             return Ok(Some(a.tokens.access_token));
         }
         let Some(rt) = a.tokens.refresh_token.clone() else {
-            return self.mark_reauth(a).map(|_| None);
+            return self.end_refresh(&a, None);
         };
         match self.oauth.refresh(&rt, self.clock.now_ms()).await {
             Ok(t) if self.store.check_tokens(&t).is_err() => {
                 tracing::warn!("refused a refreshed token of another tenant");
-                self.mark_reauth(a).map(|_| None)
+                self.end_refresh(&a, None)
             }
-            Ok(t) => {
-                a.tokens = t;
-                if !self.put_if_present(&a)? {
-                    return Ok(None); // signed out while refreshing
-                }
-                Ok(Some(a.tokens.access_token))
-            }
-            Err(Error::Unauthorized { .. }) => self.mark_reauth(a).map(|_| None),
+            Ok(t) => self.end_refresh(&a, Some(t)),
+            Err(Error::Unauthorized { .. }) => self.end_refresh(&a, None),
             Err(e) => Err(e),
         }
     }
 
-    /// Saves `a` only if the account still exists (it may have been signed out meanwhile).
-    fn put_if_present(&self, a: &StoredAccount) -> Result<bool> {
-        let _g = self
-            .store_lock
-            .lock()
-            .map_err(|_| Error::Internal("auth lock poisoned".into()))?;
-        if self.store.get(&a.info.user_id)?.is_none() {
-            return Ok(false);
-        }
-        self.store.put(a)?;
-        Ok(true)
-    }
-
-    fn mark_reauth(&self, mut a: StoredAccount) -> Result<()> {
-        a.info.needs_reauth = true;
-        if !self.put_if_present(&a)? {
-            return Ok(());
+    /// Saves what a refresh gave (`None`: it was refused, the account must sign in again) and
+    /// returns the token to use. Only the record the refresh started from is changed: an account
+    /// signed out meanwhile stays gone, and one signed in again keeps its newer tokens.
+    fn end_refresh(&self, started: &StoredAccount, refreshed: Option<TokenSet>) -> Result<Option<String>> {
+        let user_id = &started.info.user_id;
+        {
+            let _g = self.lock_store()?;
+            // The record as it is now, so a channel chosen meanwhile stays too
+            let Some(mut now) = self.store.get(user_id)? else {
+                return Ok(None);
+            };
+            if now.tokens != started.tokens {
+                tracing::info!("a refresh ended after a newer sign-in, which stays");
+                return Ok((!now.info.needs_reauth).then_some(now.tokens.access_token));
+            }
+            if let Some(tokens) = refreshed {
+                now.tokens = tokens;
+                self.store.put(&now)?;
+                return Ok(Some(now.tokens.access_token));
+            }
+            now.info.needs_reauth = true;
+            self.store.put(&now)?;
         }
         self.emit(AuthEvent::ReauthRequired {
-            user_id: a.info.user_id,
+            user_id: user_id.clone(),
         });
-        Ok(())
+        Ok(None)
+    }
+
+    fn lock_store(&self) -> Result<std::sync::MutexGuard<'_, ()>> {
+        self.store_lock
+            .lock()
+            .map_err(|_| Error::Internal("auth lock poisoned".into()))
     }
 }
 
