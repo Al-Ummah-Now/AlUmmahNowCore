@@ -579,7 +579,11 @@ async fn reopened_at_once_while_an_answer_is_out() {
         old.stopped().await;
         assert!(rig.get(&id).video_id.is_some(), "the late answer is kept");
         rig.done(&id, Duration::from_secs(20)).await;
-        assert!(rig.seen.states.lock().unwrap().contains(&UploadState::Done));
+        // The state is saved a moment before the app is told
+        rig.until("the news", Duration::from_secs(5), || {
+            rig.seen.states.lock().unwrap().contains(&UploadState::Done)
+        })
+        .await;
         assert_eq!(rig.host.initiates.load(Ordering::SeqCst), 1);
         assert_eq!(rig.host.completes.load(Ordering::SeqCst), 1);
         rig.check_stored(len);
@@ -1068,7 +1072,11 @@ async fn tells_the_time_left(first: Duration) {
     })
     .await;
     assert!(rig.engine.progress(&id).slow);
-    assert_eq!(rig.engine.progress(&id).time_left, None);
+    // The state is saved a moment before the time goes
+    rig.until("no time left", Duration::from_secs(5), || {
+        rig.engine.progress(&id).time_left.is_none()
+    })
+    .await;
     let half = seen[seen.len() / 2];
     assert!(
         (half.0 - half.1).abs() < 1.5,
@@ -1137,11 +1145,12 @@ async fn tells_the_time_left_after(what: Break) {
     rig.until("the end", Duration::from_secs(40), || {
         let m = rig.get(&id);
         let back = what != Break::Dead || rig.host.heads.load(Ordering::SeqCst) > asked;
-        if back && m.offset > before {
-            if let Some(left) = rig.engine.progress(&id).time_left {
-                let real = (len as u64 - rig.host.len()) as f64 / kbit(500) as f64;
-                seen.push((left.as_secs_f64(), real));
-            }
+        if back
+            && m.offset > before
+            && let Some(left) = rig.engine.progress(&id).time_left
+        {
+            let real = (len as u64 - rig.host.len()) as f64 / kbit(500) as f64;
+            seen.push((left.as_secs_f64(), real));
         }
         m.state == UploadState::Done
     })
