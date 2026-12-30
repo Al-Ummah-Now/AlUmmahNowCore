@@ -36,7 +36,9 @@ impl AuthListener for Events {
 impl Events {
     fn asked_to_sign_in(&self) -> bool {
         let events = self.0.lock().unwrap();
-        events.iter().any(|e| matches!(e, AuthEvent::ReauthRequired { .. }))
+        events
+            .iter()
+            .any(|e| matches!(e, AuthEvent::ReauthRequired { .. }))
     }
 }
 
@@ -198,7 +200,11 @@ async fn a_refusal_after_a_new_sign_in_changes_nothing() {
     assert!(!f.manager.active_account().unwrap().unwrap().needs_reauth);
     assert!(!f.events.asked_to_sign_in());
     assert_eq!(f.saved("u1").await.as_deref(), Some("at-u1-2"));
-    assert_eq!(got.as_deref(), Some("at-u1-2"), "the caller gets the new sign-in's token");
+    assert_eq!(
+        got.as_deref(),
+        Some("at-u1-2"),
+        "the caller gets the new sign-in's token"
+    );
 }
 
 #[tokio::test]
@@ -208,7 +214,11 @@ async fn a_success_after_a_new_sign_in_does_not_replace_it() {
     f.sign_in("u1-2", LoginPrompt::Default).await;
     let got = f.finish_refresh(refreshing).await;
     assert_eq!(f.saved("u1").await.as_deref(), Some("at-u1-2"));
-    assert_eq!(got.as_deref(), Some("at-u1-2"), "the caller gets the new sign-in's token");
+    assert_eq!(
+        got.as_deref(),
+        Some("at-u1-2"),
+        "the caller gets the new sign-in's token"
+    );
     let refresh_token = f.manager.sign_out_taking_refresh_token("u1").unwrap();
     assert_eq!(refresh_token.as_deref(), Some("rt-u1-2"));
 }
@@ -218,7 +228,8 @@ async fn a_step_up_does_not_wait_for_a_refresh_and_stays() {
     for refresh in BOTH {
         let f = Fixture::new(refresh, memory()).await;
         let refreshing = f.start_refresh().await;
-        f.sign_in("u1-2", LoginPrompt::StepUp { max_age_seconds: 900 }).await;
+        f.sign_in("u1-2", LoginPrompt::StepUp { max_age_seconds: 900 })
+            .await;
         let got = f.finish_refresh(refreshing).await;
         assert!(!f.events.asked_to_sign_in(), "{refresh:?}");
         assert_eq!(f.saved("u1").await.as_deref(), Some("at-u1-2"), "{refresh:?}");
@@ -256,7 +267,10 @@ async fn signed_out_and_in_again_during_the_refresh_keeps_the_new_sign_in() {
 async fn with_nothing_in_between_the_refresh_is_saved_or_marks_the_account() {
     let f = Fixture::new(Refresh::Succeeds, memory()).await;
     let refreshing = f.start_refresh().await;
-    assert_eq!(f.finish_refresh(refreshing).await.as_deref(), Some("at-refreshed"));
+    assert_eq!(
+        f.finish_refresh(refreshing).await.as_deref(),
+        Some("at-refreshed")
+    );
     assert_eq!(f.saved("u1").await.as_deref(), Some("at-refreshed"));
     assert!(!f.events.asked_to_sign_in());
 
@@ -279,7 +293,11 @@ async fn switching_accounts_or_channels_during_the_refresh_keeps_both() {
     assert_eq!(f.saved("u1").await.as_deref(), Some("at-refreshed"));
     assert_eq!(f.saved("u2").await.as_deref(), Some("at-u2-1"));
     let u1 = f.manager.switch_account("u1").unwrap();
-    assert_eq!(u1.active_channel_id.as_deref(), Some("ch2"), "the channel chosen meanwhile");
+    assert_eq!(
+        u1.active_channel_id.as_deref(),
+        Some("ch2"),
+        "the channel chosen meanwhile"
+    );
 }
 
 /// Storage in which one read of `u1` on a chosen thread stops after it has its value.
