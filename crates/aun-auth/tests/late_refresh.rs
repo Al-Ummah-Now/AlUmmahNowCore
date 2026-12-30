@@ -359,7 +359,7 @@ async fn a_slow_choice_does_not_put_the_old_tokens_back() {
     for (name, choose) in choices {
         let storage = Arc::new(SlowRead::default());
         let f = Fixture::new(Refresh::Succeeds, storage.clone()).await;
-        let mut refreshing = f.start_refresh().await;
+        let refreshing = f.start_refresh().await;
         storage.armed.store(true, Ordering::SeqCst);
         let m = f.manager.clone();
         let choosing = std::thread::Builder::new()
@@ -369,12 +369,14 @@ async fn a_slow_choice_does_not_put_the_old_tokens_back() {
         storage.wait_until(|s| s.0);
         // The refresh ends now, or as soon as the choice is written
         f.server.go.add_permits(1);
-        let early = tokio::time::timeout(Duration::from_secs(1), &mut refreshing).await;
+        // No tokio timer here: the refresh may hold up the worker that runs the timers
+        let started = std::time::Instant::now();
+        while !refreshing.is_finished() && started.elapsed() < Duration::from_secs(1) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         storage.update(|s| s.1 = true);
         choosing.join().unwrap();
-        if early.is_err() {
-            tokio::time::timeout(SOON, refreshing).await.unwrap().unwrap();
-        }
+        tokio::time::timeout(SOON, refreshing).await.unwrap().unwrap();
         assert_eq!(f.saved("u1").await.as_deref(), Some("at-refreshed"), "{name}");
     }
 }
