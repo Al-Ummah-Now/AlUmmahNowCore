@@ -7,12 +7,21 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0-rc.33] - 2026-12-30
+
 ### Fixed
 
+- The newest sign-in stays when an older refresh finishes late. Before, a refresh that was still under way when the
+  same account signed in again could put the earlier session back or ask for another sign-in.
+- Choosing an account or a channel while its session is refreshed keeps both the choice and the refreshed session.
 - The time an upload still takes is right after a slow start. A wait in the first small pieces counted as the line's
   speed, so the app could show several times the real time and still twice as much half-way. It now says a time after
   the third piece, and a wait early on is soon made up for.
 - Time without a connection does not count for it either: after a break of up to two minutes the app showed too much.
+
+### Changed
+
+- A step-up sign-in no longer waits for a refresh that is under way.
 
 ## [0.4.0-rc.32] - 2026-12-29
 
