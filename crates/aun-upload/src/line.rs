@@ -230,6 +230,8 @@ impl Line {
 pub(crate) struct TimeLeft {
     /// When how much was saved, over the last [`WINDOW`].
     saved: VecDeque<(Instant, u64)>,
+    /// The first piece is there: `saved` begins with its end.
+    begun: bool,
     end: Option<Instant>,
 }
 
@@ -246,6 +248,12 @@ impl TimeLeft {
             .is_some_and(|(at, before)| now.duration_since(*at) > GAP || saved < *before);
         if stale {
             *self = Self::default();
+        }
+        if !self.begun && self.saved.back().is_some_and(|(_, before)| saved > *before) {
+            // The first piece is small and its time is mostly the wait for a connection and the first
+            // answer. Counted as speed, it would show several times the real time, for many pieces.
+            self.begun = true;
+            self.saved.clear();
         }
         self.saved.push_back((now, saved));
         while self.saved.len() > 3
@@ -522,6 +530,39 @@ mod tests {
             l.accepted(100_000, Duration::from_secs(25), 3, None);
         }
         assert!(!l.tells_slow());
+    }
+
+    #[test]
+    fn a_slow_start_does_not_count_for_the_time_left() {
+        const KIB: u64 = 1024;
+        let speed = 62_500.0; // 500 kbit/s
+        let total = 6 * MIB;
+        let start = Instant::now();
+        // An upload from the beginning and one that goes on
+        for from in [0, MIB] {
+            for wait in [0.0, 4.0, 13.0, 60.0] {
+                let mut t = TimeLeft::default();
+                t.saved(start, from, total, Duration::from_secs(4));
+                let mut now = start + Duration::from_secs_f64(wait);
+                let mut saved = from;
+                for (i, piece) in [64, 256, 576, 576, 576, 576, 576].into_iter().enumerate() {
+                    now += Duration::from_secs_f64((piece * KIB) as f64 / speed);
+                    saved += piece * KIB;
+                    t.saved(now, saved, total, Duration::from_secs(4));
+                    let left = t.left(now).map(|d| d.as_secs_f64());
+                    if i == 0 {
+                        assert_eq!(left, None, "one piece does not tell the speed");
+                        continue;
+                    }
+                    let left = left.unwrap();
+                    let real = (total - saved) as f64 / speed;
+                    assert!(
+                        (left - real).abs() < real * 0.05,
+                        "waited {wait} s, piece {i}: says {left} s, takes {real} s"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

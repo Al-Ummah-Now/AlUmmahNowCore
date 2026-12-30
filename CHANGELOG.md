@@ -7,6 +7,11 @@ FFI; such changes are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- The time an upload still takes is right after a slow start. The wait before the first piece counted as the line's
+  speed, so the app could show several times the real time and still twice as much half-way.
+
 ## [0.4.0-rc.32] - 2026-12-29
 
 ### Fixed
