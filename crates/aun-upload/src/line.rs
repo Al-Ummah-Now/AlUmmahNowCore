@@ -242,7 +242,7 @@ const WINDOW: Duration = Duration::from_secs(600);
 /// The first pieces only find out how much the line takes. They are small, and their time is mostly the wait for
 /// a connection and an answer.
 const PROBES: u32 = 2;
-/// This many times `settle` must be measured before a new value only bends the one shown: about a minute.
+/// This many times `settle` must be measured before a new value only ever bends the one shown: about a minute.
 const STEADY_AFTER: u32 = 15;
 
 impl TimeLeft {
@@ -304,10 +304,13 @@ impl TimeLeft {
         let shown = self
             .end
             .map(|end| end.saturating_duration_since(now).as_secs_f64());
-        // A third of the way to the new value each time: it follows the line and does not jump. Not in the
-        // first minute: what little was measured then may be far off, and would stay for many pieces.
+        // A third of the way to the new value each time: it follows the line and does not jump. In the
+        // first minute a value that is clearly off goes at once: one wait may have made it, and it would
+        // stay for many pieces.
         let left = match shown {
-            Some(shown) if took >= settle * STEADY_AFTER => shown + (measured - shown) / 3.0,
+            Some(shown) if took >= settle * STEADY_AFTER || (measured - shown).abs() <= shown / 4.0 => {
+                shown + (measured - shown) / 3.0
+            }
             _ => measured,
         };
         self.end = now.checked_add(Duration::from_secs_f64(left.clamp(0.0, 1e8)));
@@ -625,6 +628,59 @@ mod tests {
             (left.unwrap() - real).abs() < 12.0,
             "says {left:?} s, takes {real} s"
         );
+    }
+
+    #[test]
+    fn on_a_steady_line_the_time_left_only_goes_down() {
+        const KIB: u64 = 1024;
+        let settle = Duration::from_secs(4);
+        // Pieces of about 10 s take up to 15 % more or less than usual, in different orders
+        let orders: [[f64; 6]; 4] = [
+            [1.15, 0.85, 1.15, 0.85, 1.15, 0.85],
+            [0.85, 1.15, 0.85, 1.15, 0.85, 1.15],
+            [1.0, 1.1, 0.9, 1.15, 0.95, 0.85],
+            [0.85, 0.85, 0.9, 1.1, 1.15, 1.15],
+        ];
+        for order in orders {
+            for kbit in [300.0, 500.0, 2000.0] {
+                let speed = kbit * 125.0;
+                let full = (speed * 10.0) as u64 / (64 * KIB) * 64 * KIB;
+                let total = full * 30;
+                let mut t = TimeLeft::default();
+                let mut now = Instant::now();
+                let mut saved = 0;
+                t.resumed(now, 0);
+                let mut before: Option<f64> = None;
+                let slower = order.into_iter().cycle();
+                for (i, (piece, slower)) in [64 * KIB, 256 * KIB]
+                    .into_iter()
+                    .chain(std::iter::repeat_n(full, 20))
+                    .zip(slower)
+                    .enumerate()
+                {
+                    now += Duration::from_secs_f64(piece as f64 / speed * slower);
+                    saved += piece;
+                    t.saved(now, saved, total, settle);
+                    let Some(left) = t.left(now).map(|d| d.as_secs_f64()) else {
+                        assert!(i < 2, "piece {i}");
+                        continue;
+                    };
+                    let real = (total - saved) as f64 / speed;
+                    assert!(
+                        (left - real).abs() < real * 0.18,
+                        "{kbit} kbit/s, piece {i}: says {left} s, takes {real} s"
+                    );
+                    // It may stand still for a piece, not go up and down
+                    if let Some(before) = before {
+                        assert!(
+                            left < before + 5.0,
+                            "{kbit} kbit/s, piece {i}: went up from {before} s to {left} s"
+                        );
+                    }
+                    before = Some(left);
+                }
+            }
+        }
     }
 
     #[test]
