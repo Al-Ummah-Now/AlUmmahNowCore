@@ -228,18 +228,39 @@ impl Line {
 /// The time an upload still takes, steady enough to show.
 #[derive(Debug, Default)]
 pub(crate) struct TimeLeft {
-    /// When how much was saved, over the last [`WINDOW`].
+    /// When how much was saved, over the last [`WINDOW`]. Moved on by every break, so that only time in which
+    /// the upload could send lies between them.
     saved: VecDeque<(Instant, u64)>,
     /// The first piece is there: `saved` begins with its end.
     begun: bool,
     end: Option<Instant>,
 }
 
-/// Breaks shorter than this are part of the speed; after longer ones it is measured again.
+/// After a longer break the speed is measured again: it may be another line. Until then what was measured stays.
 const GAP: Duration = Duration::from_secs(120);
 const WINDOW: Duration = Duration::from_secs(600);
 
 impl TimeLeft {
+    /// The server was asked where to go on, at the start or after a break, and has `saved` bytes. Neither the
+    /// time since the last piece nor the part of a piece that came through in it is the line's speed.
+    pub fn resumed(&mut self, now: Instant, saved: u64) {
+        let Some((last, before)) = self.saved.back().copied() else {
+            self.saved.push_back((now, saved));
+            return;
+        };
+        let gap = now.duration_since(last);
+        if gap > GAP || saved < before {
+            *self = Self::default();
+            self.saved.push_back((now, saved));
+            return;
+        }
+        for (at, bytes) in &mut self.saved {
+            *at += gap;
+            *bytes += saved - before;
+        }
+        self.end = self.end.map(|end| end + gap);
+    }
+
     /// `saved` of `total` bytes are with the server. `settle`: how long to measure before saying anything.
     pub fn saved(&mut self, now: Instant, saved: u64, total: u64, settle: Duration) {
         let stale = self
@@ -561,6 +582,46 @@ mod tests {
                         "waited {wait} s, piece {i}: says {left} s, takes {real} s"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_break_does_not_count_for_the_time_left() {
+        const KIB: u64 = 1024;
+        let speed = 62_500.0; // 500 kbit/s
+        let total = 20 * MIB;
+        let settle = Duration::from_secs(4);
+        // Whether the server kept a part of the piece that broke
+        for kept in [0, 300 * KIB] {
+            for gap in [5, 45, 110] {
+                let mut t = TimeLeft::default();
+                let mut now = Instant::now();
+                let mut saved = 0;
+                t.resumed(now, 0);
+                for i in 1..=20 {
+                    if i % 5 == 0 {
+                        now += Duration::from_secs(gap);
+                        saved += kept;
+                        t.resumed(now, saved);
+                    }
+                    now += Duration::from_secs_f64((576 * KIB) as f64 / speed);
+                    saved += 576 * KIB;
+                    t.saved(now, saved, total, settle);
+                    let real = (total - saved) as f64 / speed;
+                    if let Some(left) = t.left(now).map(|d| d.as_secs_f64()) {
+                        assert!(
+                            (left - real).abs() < real * 0.1,
+                            "{gap} s without a line, piece {i}: says {left} s, takes {real} s"
+                        );
+                    } else {
+                        assert_eq!(i, 1);
+                    }
+                }
+                // After a long one it is measured again
+                now += GAP + Duration::from_secs(1);
+                t.resumed(now, saved);
+                assert_eq!(t.left(now), None);
             }
         }
     }

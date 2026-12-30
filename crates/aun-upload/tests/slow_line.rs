@@ -1078,6 +1078,90 @@ async fn tells_the_time_left(first: Duration) {
     );
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Break {
+    /// The system says there is no internet.
+    Offline,
+    /// The connection stays open and nothing moves on it.
+    Dead,
+    /// The app is closed and opened again.
+    AppClosed,
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn time_without_internet_does_not_change_the_time_left() {
+    tells_the_time_left_after(Break::Offline).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dead_connection_does_not_change_the_time_left() {
+    tells_the_time_left_after(Break::Dead).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn closed_app_does_not_change_the_time_left() {
+    tells_the_time_left_after(Break::AppClosed).await;
+}
+
+async fn tells_the_time_left_after(what: Break) {
+    let host = Host::new(true, kbit(500), life(0.1));
+    let url = host.serve().await;
+    let mut rig = Rig::at(&url, host, cfg());
+    let len = 8 * 1024 * KIB;
+    let id = rig.add("a.mp4", len);
+    rig.engine.start();
+    rig.until("a part", Duration::from_secs(20), || rig.host.len() > 2_000_000)
+        .await;
+    let away = life(80.0);
+    match what {
+        Break::Offline => {
+            rig.host.set_down(true);
+            rig.net.0.store(false, Ordering::SeqCst);
+            tokio::time::sleep(away).await;
+            rig.host.set_down(false);
+            rig.net.0.store(true, Ordering::SeqCst);
+        }
+        Break::Dead => rig.host.go_deaf(), // it finds out by itself, after `stall_after`
+        Break::AppClosed => {
+            rig.engine.shutdown();
+            rig.host.cut();
+            tokio::time::sleep(away).await;
+            rig.engine = Rig::open(&url, rig.dir.path(), &rig.tokens, &rig.net, cfg());
+            rig.engine.start();
+        }
+    }
+    let asked = rig.host.heads.load(Ordering::SeqCst);
+    let before = rig.get(&id).offset;
+    // Every time told once pieces arrive again
+    let mut worst = (0.0, 0.0);
+    let mut told = 0;
+    let mut last = before;
+    rig.until("the end", Duration::from_secs(40), || {
+        let m = rig.get(&id);
+        let back = what != Break::Dead || rig.host.heads.load(Ordering::SeqCst) > asked;
+        if back && m.offset > last {
+            last = m.offset;
+            if let Some(left) = rig.engine.progress(&id).time_left {
+                let left = left.as_secs_f64();
+                let real = (len as u64 - rig.host.len()) as f64 / kbit(500) as f64;
+                told += 1;
+                if (left - real).abs() > f64::abs(worst.0 - worst.1) {
+                    worst = (left, real);
+                }
+            }
+        }
+        m.state == UploadState::Done
+    })
+    .await;
+    assert!(told >= 3, "told {told} times");
+    assert!(
+        f64::abs(worst.0 - worst.1) < 1.5,
+        "{what:?}: says {} s, takes {} s",
+        worst.0,
+        worst.1
+    );
+}
+
 /// 50 Mbit/s in real time: small first pieces cost next to nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn good_line_is_not_slower() {
