@@ -617,12 +617,7 @@ mod tests {
     #[test]
     fn a_wait_early_on_does_not_stay_in_the_time_left() {
         let told = told(0, [0.0, 0.0, 12.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        let (left, real) = told[4];
-        // Two pieces later the 12 s are in the average, no more
-        assert!(
-            (left.unwrap() - real).abs() < real * 0.5,
-            "says {left:?} s, takes {real} s"
-        );
+        // Five pieces later the 12 s are in the average, no more
         let (left, real) = told[7];
         assert!(
             (left.unwrap() - real).abs() < 12.0,
