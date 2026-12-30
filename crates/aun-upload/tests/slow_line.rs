@@ -1037,7 +1037,18 @@ async fn file_that_is_gone_can_be_chosen_again() {
 /// The state tells how long it takes, once it can be told, and that the line is slow.
 #[tokio::test(flavor = "multi_thread")]
 async fn slow_upload_tells_the_time_left() {
-    let host = Host::new(true, kbit(500), life(0.1));
+    tells_the_time_left(life(0.1)).await;
+}
+
+/// The first answer takes long: that is not the line's speed.
+#[tokio::test(flavor = "multi_thread")]
+async fn slow_start_does_not_change_the_time_left() {
+    tells_the_time_left(life(12.0)).await;
+}
+
+/// `first`: how long each answer takes until the first piece is there.
+async fn tells_the_time_left(first: Duration) {
+    let host = Host::new(true, kbit(500), first);
     let rig = Rig::new(host, cfg()).await;
     let len = 6 * 1024 * KIB;
     let id = rig.add("a.mp4", len);
@@ -1045,6 +1056,10 @@ async fn slow_upload_tells_the_time_left() {
     rig.engine.start();
     let mut seen = vec![];
     rig.until("the end", Duration::from_secs(40), || {
+        if rig.get(&id).offset > 0 {
+            let usual = life(0.1).as_millis() as u64;
+            rig.host.delay_ms.store(usual, Ordering::SeqCst);
+        }
         if let Some(left) = rig.engine.progress(&id).time_left {
             let real = (len as u64 - rig.host.len()) as f64 / kbit(500) as f64;
             seen.push((left.as_secs_f64(), real));
