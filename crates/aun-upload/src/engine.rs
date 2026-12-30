@@ -928,7 +928,8 @@ impl Inner {
 
     /// The server has `offset` bytes, also when that is less than it said before: it knows. Anything new sets the
     /// waits back.
-    fn accept(&self, id: &str, offset: u64) -> Result<()> {
+    /// `piece`: it was heard as the answer to a piece, not by asking.
+    fn accept(&self, id: &str, offset: u64, piece: bool) -> Result<()> {
         let result = self.update(id, |m| {
             if offset < m.offset {
                 m.refusals = 0; // explained: what was refused lay behind a gap
@@ -951,9 +952,12 @@ impl Inner {
         let settle = self.cfg().piece_time.mul_f64(0.4);
         if let Ok(mut left) = self.left.lock() {
             let now = tokio::time::Instant::now();
-            left.entry(id.to_owned())
-                .or_default()
-                .saved(now, m.offset, m.file_size, settle);
+            let left = left.entry(id.to_owned()).or_default();
+            if piece {
+                left.saved(now, m.offset, m.file_size, settle);
+            } else {
+                left.resumed(now, m.offset);
+            }
         }
         self.emit_progress(id, m.offset, m.file_size);
         Ok(())
@@ -1854,7 +1858,7 @@ impl Inner {
                     .await
                     .map_err(TransferError::Tus)?;
                 *moved |= offset > m.offset;
-                self.accept(id, offset.min(size))?;
+                self.accept(id, offset.min(size), false)?;
                 u.clone()
             }
             None => {
@@ -1880,7 +1884,7 @@ impl Inner {
                     m.create_sent = false;
                     m.offset = 0;
                 })?;
-                self.accept(id, 0)?;
+                self.accept(id, 0, false)?;
                 url
             }
         };
@@ -1943,14 +1947,14 @@ impl Inner {
                 self.wake.notify_one(); // others may start now
             }
             if now <= offset {
-                self.accept(id, now)?;
+                self.accept(id, now, false)?;
                 return Err(TransferError::Tus(Error::conflict(
                     "TUS upload did not move on".into(),
                 )));
             }
             offset = now;
             *moved = true;
-            self.accept(id, offset)?;
+            self.accept(id, offset, true)?;
             source.validate_stream().await?;
         }
         Ok(Outcome::Done)
