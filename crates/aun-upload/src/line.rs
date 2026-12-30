@@ -231,14 +231,19 @@ pub(crate) struct TimeLeft {
     /// When how much was saved, over the last [`WINDOW`]. Moved on by every break, so that only time in which
     /// the upload could send lies between them.
     saved: VecDeque<(Instant, u64)>,
-    /// The first piece is there: `saved` begins with its end.
-    begun: bool,
+    /// How many of the first pieces came. `saved` begins with the end of the last of [`PROBES`].
+    pieces: u32,
     end: Option<Instant>,
 }
 
 /// After a longer break the speed is measured again: it may be another line. Until then what was measured stays.
 const GAP: Duration = Duration::from_secs(120);
 const WINDOW: Duration = Duration::from_secs(600);
+/// The first pieces only find out how much the line takes. They are small, and their time is mostly the wait for
+/// a connection and an answer.
+const PROBES: u32 = 2;
+/// This many times `settle` must be measured before a new value only bends the one shown: about a minute.
+const STEADY_AFTER: u32 = 15;
 
 impl TimeLeft {
     /// The server was asked where to go on, at the start or after a break, and has `saved` bytes. Neither the
@@ -270,10 +275,9 @@ impl TimeLeft {
         if stale {
             *self = Self::default();
         }
-        if !self.begun && self.saved.back().is_some_and(|(_, before)| saved > *before) {
-            // The first piece is small and its time is mostly the wait for a connection and the first
-            // answer. Counted as speed, it would show several times the real time, for many pieces.
-            self.begun = true;
+        if self.pieces < PROBES && self.saved.back().is_some_and(|(_, before)| saved > *before) {
+            // Counted as speed, a wait in one of them would show several times the real time
+            self.pieces += 1;
             self.saved.clear();
         }
         self.saved.push_back((now, saved));
@@ -284,6 +288,9 @@ impl TimeLeft {
                 .is_some_and(|(at, _)| now.duration_since(*at) > WINDOW)
         {
             self.saved.pop_front();
+        }
+        if self.pieces < PROBES {
+            return;
         }
         let Some((from, first)) = self.saved.front().copied() else {
             return;
@@ -297,8 +304,12 @@ impl TimeLeft {
         let shown = self
             .end
             .map(|end| end.saturating_duration_since(now).as_secs_f64());
-        // A third of the way to the new value each time: it follows the line and does not jump
-        let left = shown.map_or(measured, |shown| shown + (measured - shown) / 3.0);
+        // A third of the way to the new value each time: it follows the line and does not jump. Not in the
+        // first minute: what little was measured then may be far off, and would stay for many pieces.
+        let left = match shown {
+            Some(shown) if took >= settle * STEADY_AFTER => shown + (measured - shown) / 3.0,
+            _ => measured,
+        };
         self.end = now.checked_add(Duration::from_secs_f64(left.clamp(0.0, 1e8)));
     }
 
@@ -553,37 +564,67 @@ mod tests {
         assert!(!l.tells_slow());
     }
 
+    /// The pieces of an upload on a line of 500 kbit/s, each after a wait: what is said and what it takes.
+    fn told(from: u64, waits: [f64; 8]) -> Vec<(Option<f64>, f64)> {
+        const KIB: u64 = 1024;
+        let speed = 62_500.0;
+        let total = 6 * MIB;
+        let settle = Duration::from_secs(4);
+        let mut t = TimeLeft::default();
+        let mut now = Instant::now();
+        let mut saved = from;
+        t.resumed(now, saved);
+        [64, 256, 576, 576, 576, 576, 576, 576]
+            .into_iter()
+            .zip(waits)
+            .map(|(piece, wait)| {
+                now += Duration::from_secs_f64(wait + (piece * KIB) as f64 / speed);
+                saved += piece * KIB;
+                t.saved(now, saved, total, settle);
+                (
+                    t.left(now).map(|d| d.as_secs_f64()),
+                    (total - saved) as f64 / speed,
+                )
+            })
+            .collect()
+    }
+
     #[test]
     fn a_slow_start_does_not_count_for_the_time_left() {
-        const KIB: u64 = 1024;
-        let speed = 62_500.0; // 500 kbit/s
-        let total = 6 * MIB;
-        let start = Instant::now();
         // An upload from the beginning and one that goes on
         for from in [0, MIB] {
-            for wait in [0.0, 4.0, 13.0, 60.0] {
-                let mut t = TimeLeft::default();
-                t.saved(start, from, total, Duration::from_secs(4));
-                let mut now = start + Duration::from_secs_f64(wait);
-                let mut saved = from;
-                for (i, piece) in [64, 256, 576, 576, 576, 576, 576].into_iter().enumerate() {
-                    now += Duration::from_secs_f64((piece * KIB) as f64 / speed);
-                    saved += piece * KIB;
-                    t.saved(now, saved, total, Duration::from_secs(4));
-                    let left = t.left(now).map(|d| d.as_secs_f64());
-                    if i == 0 {
-                        assert_eq!(left, None, "one piece does not tell the speed");
-                        continue;
-                    }
+            for (first, second) in [(0.0, 0.0), (4.0, 0.0), (0.0, 13.0), (13.0, 13.0), (60.0, 60.0)] {
+                let told = told(from, [first, second, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+                assert_eq!(
+                    (told[0].0, told[1].0),
+                    (None, None),
+                    "too little to tell the speed"
+                );
+                for (left, real) in &told[2..] {
                     let left = left.unwrap();
-                    let real = (total - saved) as f64 / speed;
                     assert!(
                         (left - real).abs() < real * 0.05,
-                        "waited {wait} s, piece {i}: says {left} s, takes {real} s"
+                        "waited {first} s and {second} s: says {left} s, takes {real} s"
                     );
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_wait_early_on_does_not_stay_in_the_time_left() {
+        let told = told(0, [0.0, 0.0, 12.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        let (left, real) = told[4];
+        // Two pieces later the 12 s are in the average, no more
+        assert!(
+            (left.unwrap() - real).abs() < real * 0.5,
+            "says {left:?} s, takes {real} s"
+        );
+        let (left, real) = told[7];
+        assert!(
+            (left.unwrap() - real).abs() < 12.0,
+            "says {left:?} s, takes {real} s"
+        );
     }
 
     #[test]
@@ -615,7 +656,7 @@ mod tests {
                             "{gap} s without a line, piece {i}: says {left} s, takes {real} s"
                         );
                     } else {
-                        assert_eq!(i, 1);
+                        assert!(i <= PROBES, "piece {i}");
                     }
                 }
                 // After a long one it is measured again

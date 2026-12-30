@@ -9,8 +9,9 @@ FFI; such changes are listed under **Breaking**.
 
 ### Fixed
 
-- The time an upload still takes is right after a slow start. The wait before the first piece counted as the line's
-  speed, so the app could show several times the real time and still twice as much half-way.
+- The time an upload still takes is right after a slow start. A wait in the first small pieces counted as the line's
+  speed, so the app could show several times the real time and still twice as much half-way. It now says a time after
+  the third piece, and a wait early on is soon made up for.
 - Time without a connection does not count for it either: after a break of up to two minutes the app showed too much.
 
 ## [0.4.0-rc.32] - 2026-12-29

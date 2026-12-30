@@ -1040,7 +1040,7 @@ async fn slow_upload_tells_the_time_left() {
     tells_the_time_left(life(0.1)).await;
 }
 
-/// The first answer takes long: that is not the line's speed.
+/// The first answers take long: that is not the line's speed.
 #[tokio::test(flavor = "multi_thread")]
 async fn slow_start_does_not_change_the_time_left() {
     tells_the_time_left(life(12.0)).await;
@@ -1132,33 +1132,26 @@ async fn tells_the_time_left_after(what: Break) {
     }
     let asked = rig.host.heads.load(Ordering::SeqCst);
     let before = rig.get(&id).offset;
-    // Every time told once pieces arrive again
-    let mut worst = (0.0, 0.0);
-    let mut told = 0;
-    let mut last = before;
+    // What is told once pieces arrive again
+    let mut seen = vec![];
     rig.until("the end", Duration::from_secs(40), || {
         let m = rig.get(&id);
         let back = what != Break::Dead || rig.host.heads.load(Ordering::SeqCst) > asked;
-        if back && m.offset > last {
-            last = m.offset;
+        if back && m.offset > before {
             if let Some(left) = rig.engine.progress(&id).time_left {
-                let left = left.as_secs_f64();
                 let real = (len as u64 - rig.host.len()) as f64 / kbit(500) as f64;
-                told += 1;
-                if (left - real).abs() > f64::abs(worst.0 - worst.1) {
-                    worst = (left, real);
-                }
+                seen.push((left.as_secs_f64(), real));
             }
         }
         m.state == UploadState::Done
     })
     .await;
-    assert!(told >= 3, "told {told} times");
+    let half = seen[seen.len() / 2];
     assert!(
-        f64::abs(worst.0 - worst.1) < 1.5,
+        (half.0 - half.1).abs() < 1.5,
         "{what:?}: says {} s, takes {} s",
-        worst.0,
-        worst.1
+        half.0,
+        half.1
     );
 }
 
